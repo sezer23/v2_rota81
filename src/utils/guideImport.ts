@@ -6,7 +6,10 @@ const headings = [
   'Kategori',
   'En İyi Zaman',
   'Süre Notu',
+  'Giriş Özeti',
   'Tanıtım',
+  'Detaylı Hikaye',
+  'Detaylı Hikaye / Tarihçe',
   'Kaçırılmaması Gereken Detaylar',
   'Rehber Tüyosu',
   'Yakında Ne Yenir?',
@@ -30,6 +33,13 @@ export function splitGuideDurationNote(bestTime: string) {
 function fold(text: string) {
   return text.toLocaleLowerCase('tr-TR').normalize('NFD')
     .replace(/\p{M}/gu, '').replace(/ı/gu, 'i');
+}
+
+export function guideStoryBody(story: string) {
+  return story.replace(
+    /^\s*(?:#{1,6}[ \t]*)?(?:\d+[.)][ \t]*)?(?:\*\*|__)?Detaylı[ \t]+H[iİı]k[aâ]ye(?:[ \t]*\/[ \t]*Tarihçe)?(?:\*\*|__)?[ \t]*(?::(?:\*\*|__)?|(?=\r?\n|$))\s*/iu,
+    '',
+  );
 }
 
 export function parseGuideImport(input: string): Partial<AiGuideNote> {
@@ -66,8 +76,12 @@ export function parseGuideImport(input: string): Partial<AiGuideNote> {
     }
   }
 
+  function sectionText(heading: Heading) {
+    return cleanText(sections.get(heading)?.join('\n') ?? '');
+  }
+
   function readSection(heading: Heading) {
-    const text = cleanText(sections.get(heading)?.join('\n') ?? '');
+    const text = sectionText(heading);
     if (!text) throw new Error('“' + heading + '” bölümü eksik veya boş.');
     return text;
   }
@@ -83,7 +97,12 @@ export function parseGuideImport(input: string): Partial<AiGuideNote> {
   const knownCategory = CATEGORY_DEFINITIONS.find(({ label, shortLabel }) =>
     fold(label) === fold(category) || fold(shortLabel) === fold(category),
   );
-  const [intro, ...story] = readSection('Tanıtım').split(/\n\s*\n/u);
+  const usesLegacySummary = !sections.has('Giriş Özeti') && sections.has('Tanıtım');
+  const summary = readSection(usesLegacySummary ? 'Tanıtım' : 'Giriş Özeti');
+  const detailedStory = sectionText('Detaylı Hikaye') || sectionText('Detaylı Hikaye / Tarihçe');
+  const [intro, ...storyParagraphs] = usesLegacySummary && !detailedStory
+    ? summary.split(/\n\s*\n/u)
+    : [summary];
   const detailLines = sections.get('Kaçırılmaması Gereken Detaylar') ?? [];
   const hasListItems = detailLines.some((line) => listItem.test(line));
   const details: string[] = [];
@@ -109,7 +128,7 @@ export function parseGuideImport(input: string): Partial<AiGuideNote> {
     tag: knownCategory?.tag ?? normalizeTag(category),
     best_time: bestTime,
     intro,
-    story: story.join('\n\n'),
+    story: guideStoryBody(detailedStory || storyParagraphs.join('\n\n')),
     highlights: details,
     local_tip: tip,
     ...(food !== undefined ? { must_eat_nearby: food } : {}),

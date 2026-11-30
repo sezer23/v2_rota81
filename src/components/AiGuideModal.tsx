@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Upload, X, Edit3, Check, RotateCcw, MapPin, Navigation } from 'lucide-react';
 import { AiGuideNote } from '../types';
 import { getCategoryLabel } from '../data/categories';
-import { parseGuideImport, splitGuideDurationNote } from '../utils/guideImport';
+import { guideStoryBody, parseGuideImport, splitGuideDurationNote } from '../utils/guideImport';
 
 interface AiGuideModalProps {
   placeName: string | null;
@@ -100,7 +100,7 @@ export function AiGuideModal({
 
   function initEditableFields(guideData: AiGuideNote) {
     setEditableIntro(guideData.intro || '');
-    setEditableStory(guideData.story || '');
+    setEditableStory(guideStoryBody(guideData.story || ''));
     setEditableTip(guideData.local_tip || '');
     setEditableFood(guideData.must_eat_nearby || '');
     const { bestTime, durationNote } = splitGuideDurationNote(guideData.best_time || '');
@@ -202,6 +202,7 @@ export function AiGuideModal({
   const timeFields = splitGuideDurationNote(note?.best_time || '');
   const bestTime = timeFields.bestTime || 'Sabah saatleri';
   const durationNote = timeFields.durationNote || note?.duration_note;
+  const story = guideStoryBody(note?.story || '');
   const summaryEnd = bestTime.search(/\.(?=\s)/u);
   const bestTimeSummary = note?.modelUsed === 'İçe aktarıldı' && summaryEnd >= 0
     ? bestTime.slice(0, summaryEnd)
@@ -407,7 +408,7 @@ export function AiGuideModal({
                     <p className="whitespace-pre-line text-slate-800 font-medium text-sm leading-relaxed">
                       {note.intro}
                     </p>
-                    {note.story && <p className="whitespace-pre-line text-slate-600">{note.story}</p>}
+                    {story && <p className="whitespace-pre-line text-slate-600">{story}</p>}
                   </>
                 )}
               </div>

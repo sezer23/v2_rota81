@@ -5,6 +5,7 @@ const headings = [
   'Önerilen Süre',
   'Kategori',
   'En İyi Zaman',
+  'Süre Notu',
   'Tanıtım',
   'Kaçırılmaması Gereken Detaylar',
   'Rehber Tüyosu',
@@ -14,6 +15,17 @@ const headings = [
 type Heading = (typeof headings)[number];
 
 const listItem = /^\s*(?:[-+*•–—]|\d+[.)])\s+/u;
+
+export function splitGuideDurationNote(bestTime: string) {
+  // Older cards can contain this heading on its own line or after the time range.
+  const heading = /(?:^|\r?\n[ \t]*|[ \t]+)(?:#{1,6}[ \t]*)?(?:\*\*|__)?(?:\d+[.)][ \t]*)?(?:\*\*|__)?Süre[ \t]+Notu(?:\*\*|__)?[ \t]*(?::(?:\*\*|__)?|(?=\r?$))/imu;
+  const match = heading.exec(bestTime);
+  if (!match) return { bestTime, durationNote: '' };
+  return {
+    bestTime: bestTime.slice(0, match.index).trim(),
+    durationNote: bestTime.slice(match.index + match[0].length).trim(),
+  };
+}
 
 function fold(text: string) {
   return text.toLocaleLowerCase('tr-TR').normalize('NFD')
@@ -86,13 +98,14 @@ export function parseGuideImport(input: string): Partial<AiGuideNote> {
   }
   if (!details.length) throw new Error('“Kaçırılmaması Gereken Detaylar” bölümü eksik veya boş.');
 
-  const bestTime = readSection('En İyi Zaman');
+  const { bestTime, durationNote } = splitGuideDurationNote(readSection('En İyi Zaman'));
+  const explicitDurationNote = cleanText(sections.get('Süre Notu')?.join('\n') ?? '');
   const tip = readSection('Rehber Tüyosu');
   const foodLines = sections.get('Yakında Ne Yenir?');
   const food = foodLines?.length ? readSection('Yakında Ne Yenir?') : undefined;
   return {
     duration,
-    duration_note: durationText.slice(durationMatch[0].length).trim(),
+    duration_note: explicitDurationNote || durationNote || durationText.slice(durationMatch[0].length).trim(),
     tag: knownCategory?.tag ?? normalizeTag(category),
     best_time: bestTime,
     intro,

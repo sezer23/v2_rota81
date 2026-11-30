@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Upload, X, Edit3, Check, RotateCcw, MapPin, Navigation } from 'lucide-react';
 import { AiGuideNote } from '../types';
 import { getCategoryLabel } from '../data/categories';
-import { parseGuideImport } from '../utils/guideImport';
+import { parseGuideImport, splitGuideDurationNote } from '../utils/guideImport';
 
 interface AiGuideModalProps {
   placeName: string | null;
@@ -103,9 +103,10 @@ export function AiGuideModal({
     setEditableStory(guideData.story || '');
     setEditableTip(guideData.local_tip || '');
     setEditableFood(guideData.must_eat_nearby || '');
-    setEditableBestTime(guideData.best_time || '');
+    const { bestTime, durationNote } = splitGuideDurationNote(guideData.best_time || '');
+    setEditableBestTime(bestTime);
     setEditableDuration(guideData.duration ?? 60);
-    setEditableDurationNote(guideData.duration_note || '');
+    setEditableDurationNote(durationNote || guideData.duration_note || '');
     setEditableHighlights(Array.isArray(guideData.highlights) ? [...guideData.highlights] : []);
   }
 
@@ -198,7 +199,9 @@ export function AiGuideModal({
 
   if (!placeName || !city) return null;
 
-  const bestTime = note?.best_time || 'Sabah saatleri';
+  const timeFields = splitGuideDurationNote(note?.best_time || '');
+  const bestTime = timeFields.bestTime || 'Sabah saatleri';
+  const durationNote = timeFields.durationNote || note?.duration_note;
   const summaryEnd = bestTime.search(/\.(?=\s)/u);
   const bestTimeSummary = note?.modelUsed === 'İçe aktarıldı' && summaryEnd >= 0
     ? bestTime.slice(0, summaryEnd)
@@ -352,14 +355,14 @@ export function AiGuideModal({
                       className="w-full mt-0.5 p-1 border rounded text-xs"
                     />
                   ) : (
-                    <div className="font-semibold text-slate-900 mt-0.5 break-words" title={note.best_time}>
+                    <div className="font-semibold text-slate-900 mt-0.5 break-words" title={bestTime}>
                       {bestTimeSummary}
                     </div>
                   )}
                 </div>
               </div>
 
-              {isEditing && (note.duration_note || importedFields?.duration_note) ? (
+              {isEditing && (durationNote || importedFields?.duration_note) ? (
                 <label className="block text-slate-700">
                   Süre notu
                   <textarea
@@ -369,8 +372,8 @@ export function AiGuideModal({
                     rows={2}
                   />
                 </label>
-              ) : !isEditing && note.duration_note && (
-                <p className="whitespace-pre-line text-slate-600">{note.duration_note}</p>
+              ) : !isEditing && durationNote && (
+                <p className="whitespace-pre-line text-slate-600">Süre Notu: {durationNote}</p>
               )}
               {!isEditing && bestTimeSummary !== bestTime && (
                 <p className="whitespace-pre-line text-slate-600">{bestTime.slice(summaryEnd + 1).trim()}</p>

@@ -23,14 +23,12 @@ import {
   recalculateAllDayTransits,
   sanitizeCityName,
 } from './utils/geoAndTime';
-import { getStoredApiKey } from './utils/aiApi';
 import { fetchServerCatalog, saveCityCatalog } from './utils/catalogClient';
 import { TopNav } from './components/TopNav';
 import { CatalogPanel } from './components/CatalogPanel';
 import { ItineraryBoard, type SavedTemplate } from './components/ItineraryBoard';
 import { AiGuideModal } from './components/AiGuideModal';
 import { CustomPlaceModal } from './components/CustomPlaceModal';
-import { ApiKeyModal } from './components/ApiKeyModal';
 import { ReportPreviewView } from './components/ReportPreviewView';
 import { CloudAccess } from './components/CloudAccess';
 import { isCloudConfigured, loadPlannerState, savePlannerState, supabase } from './utils/supabase';
@@ -243,8 +241,6 @@ export default function App() {
     null
   );
   const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
-  const [hasCustomApiKey, setHasCustomApiKey] = useState<boolean>(() => Boolean(getStoredApiKey()));
   const [measureFirstPlace, setMeasureFirstPlace] = useState<Place | null>(null);
   const [distanceModalResult, setDistanceModalResult] = useState<{
     from: string;
@@ -1092,8 +1088,6 @@ export default function App() {
         activeView={activeView}
         onChangeView={setActiveView}
         onOpenCustomPlace={() => setCustomModalOpen(true)}
-        onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
-        hasCustomApiKey={hasCustomApiKey}
       />
 
       {/* Non-blocking Toast Banner */}
@@ -1392,16 +1386,6 @@ export default function App() {
             handleAddPlaceToDay(newPlace);
           }
           showToast(`"${newPlace.name}" kataloğa kaydedildi.`);
-        }}
-      />
-
-      {/* Gemini API Key Management Modal */}
-      <ApiKeyModal
-        open={apiKeyModalOpen}
-        onClose={() => setApiKeyModalOpen(false)}
-        onKeyChange={(hasKey: boolean) => {
-          setHasCustomApiKey(hasKey);
-          showToast(hasKey ? 'Gemini API anahtarı kaydedildi.' : 'Özel anahtar kaldırıldı.');
         }}
       />
 

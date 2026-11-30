@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Loader2, RefreshCw, X, Edit3, Check, RotateCcw, MapPin, Navigation } from 'lucide-react';
+import { BookOpen, Upload, X, Edit3, Check, RotateCcw, MapPin, Navigation } from 'lucide-react';
 import { AiGuideNote } from '../types';
 import { getCategoryLabel } from '../data/categories';
-import { getAiHeaders } from '../utils/aiApi';
+import { parseGuideImport } from '../utils/guideImport';
 
 interface AiGuideModalProps {
   placeName: string | null;
@@ -50,8 +50,6 @@ export function AiGuideModal({
   onClose,
 }: AiGuideModalProps) {
   const [note, setNote] = useState<AiGuideNote | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [fromCache, setFromCache] = useState(false);
 
   const [originalNote, setOriginalNote] = useState<AiGuideNote | null>(null);
@@ -64,8 +62,12 @@ export function AiGuideModal({
   const [editableFood, setEditableFood] = useState('');
   const [editableBestTime, setEditableBestTime] = useState('');
   const [editableDuration, setEditableDuration] = useState<number>(60);
-
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const [editableDurationNote, setEditableDurationNote] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState('');
+  const [importedFields, setImportedFields] = useState<Partial<AiGuideNote> | null>(null);
+  const lastSavedGuide = useRef<AiGuideNote | null>(null);
 
   const cacheKey = `${placeName || ''}|${city || ''}`.toLocaleLowerCase('tr-TR');
 
@@ -96,107 +98,60 @@ export function AiGuideModal({
     initEditableFields(emptyNote);
   }
 
-  async function loadGuide(bypassCache = false) {
-    if (!placeName || !city) return;
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    const targetKey = cacheKey;
-
-    if (!bypassCache) {
-      if (initialGuide) {
-        setNote(initialGuide);
-        setOriginalNote(initialGuide);
-        initEditableFields(initialGuide);
-        setFromCache(true);
-        setLoading(false);
-        return;
-      }
-      const cached = readGuideCache()[targetKey];
-      if (cached) {
-        setNote(cached);
-        setOriginalNote(cached);
-        initEditableFields(cached);
-        setFromCache(true);
-        setError(null);
-        setLoading(false);
-        return;
-      }
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await fetch('/api/ai/place-guide', {
-        method: 'POST',
-        headers: getAiHeaders(),
-        body: JSON.stringify({ placeName, city, lat, lng, mode: 'fast' }),
-        signal: controller.signal,
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Rehber notu alınamadı.');
-      }
-
-      const result = data as AiGuideNote;
-      writeGuideCache(targetKey, result);
-      if (onSaveGuide) {
-        onSaveGuide(result);
-      }
-
-      if (cacheKey === targetKey) {
-        setNote(result);
-        setOriginalNote(result);
-        initEditableFields(result);
-        setFromCache(false);
-      }
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') {
-        return;
-      }
-      if (cacheKey === targetKey) {
-        setError((err as Error).message || 'Rehber bilgisi alınırken hata oluştu.');
-      }
-    } finally {
-      if (cacheKey === targetKey) {
-        setLoading(false);
-      }
-    }
-  }
-
   function initEditableFields(guideData: AiGuideNote) {
     setEditableIntro(guideData.intro || '');
     setEditableStory(guideData.story || '');
     setEditableTip(guideData.local_tip || '');
     setEditableFood(guideData.must_eat_nearby || '');
     setEditableBestTime(guideData.best_time || '');
-    setEditableDuration(guideData.duration || 60);
+    setEditableDuration(guideData.duration ?? 60);
+    setEditableDurationNote(guideData.duration_note || '');
     setEditableHighlights(Array.isArray(guideData.highlights) ? [...guideData.highlights] : []);
+  }
+
+  function closeImport() {
+    setImportOpen(false);
+    setImportText('');
+    setImportError('');
+  }
+
+  function applyImport() {
+    if (!note) return;
+    try {
+      const fields = parseGuideImport(importText);
+      initEditableFields({ ...note, must_eat_nearby: editableFood, ...fields });
+      setImportedFields(fields);
+      closeImport();
+    } catch (err) {
+      setImportError((err as Error).message);
+    }
+  }
+
+  function persistGuide(guide: AiGuideNote) {
+    setNote(guide);
+    setFromCache(false);
+    writeGuideCache(cacheKey, guide);
+    lastSavedGuide.current = guide;
+    onSaveGuide?.(guide);
   }
 
   function handleSaveEdit() {
     if (!note) return;
     const updatedNote: AiGuideNote = {
       ...note,
+      ...importedFields,
       intro: editableIntro,
       story: editableStory,
       local_tip: editableTip,
       must_eat_nearby: editableFood,
       best_time: editableBestTime,
       duration: editableDuration,
+      duration_note: editableDurationNote || undefined,
       highlights: editableHighlights,
     };
-    setNote(updatedNote);
-    writeGuideCache(cacheKey, updatedNote);
-    if (onSaveGuide) {
-      onSaveGuide(updatedNote);
-    }
+    persistGuide(updatedNote);
+    closeImport();
+    setImportedFields(null);
     setIsEditing(false);
   }
 
@@ -209,7 +164,12 @@ export function AiGuideModal({
   }
 
   useEffect(() => {
+    if (initialGuide && initialGuide === lastSavedGuide.current) return;
+    lastSavedGuide.current = null;
     setIsEditing(false);
+    setFromCache(false);
+    setImportedFields(null);
+    closeImport();
 
     if (placeName && city) {
       if (initialGuide) {
@@ -228,23 +188,22 @@ export function AiGuideModal({
           initEmptyGuide();
         }
       }
-      setLoading(false);
-      setError(null);
     } else {
       setNote(null);
       setOriginalNote(null);
     }
 
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-        abortControllerRef.current = null;
-      }
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeName, city, initialGuide]);
 
   if (!placeName || !city) return null;
+
+  const bestTime = note?.best_time || 'Sabah saatleri';
+  const summaryEnd = bestTime.search(/\.(?=\s)/u);
+  const bestTimeSummary = note?.modelUsed === 'İçe aktarıldı' && summaryEnd >= 0
+    ? bestTime.slice(0, summaryEnd)
+    : bestTime;
+  const sources = (importedFields?.sources ?? note?.sources)?.filter(({ uri }) => /^https?:\/\//i.test(uri));
 
   return (
     // Arka plana tıklayınca KAPANMAZ; yalnızca X veya "Kapat" düğmesiyle kapanır.
@@ -267,12 +226,10 @@ export function AiGuideModal({
                 type="button"
                 onClick={() => {
                   if (window.confirm("Yaptığınız düzenlemeler silinecek ve önceki sürüme geri dönülecek. Emin misiniz?")) {
-                    setNote(originalNote);
+                    persistGuide(originalNote);
                     initEditableFields(originalNote);
-                    writeGuideCache(cacheKey, originalNote);
-                    if (onSaveGuide) {
-                      onSaveGuide(originalNote);
-                    }
+                    closeImport();
+                    setImportedFields(null);
                     setIsEditing(false);
                   }
                 }}
@@ -284,9 +241,10 @@ export function AiGuideModal({
               </button>
             )}
 
-            {note && !loading && (
+            {note && (
               <button
                 type="button"
+                disabled={importOpen}
                 onClick={() => {
                   if (isEditing) {
                     handleSaveEdit();
@@ -325,26 +283,42 @@ export function AiGuideModal({
 
         {/* Content */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs leading-relaxed">
-          {loading ? (
-            <div className="py-12 text-center space-y-2">
-              <Loader2 className="w-6 h-6 animate-spin text-amber-600 mx-auto" />
-              <p className="font-medium text-slate-800">
-                Yapay zekadan bilgiler getiriliyor (~1 saniye)...
-              </p>
-            </div>
-          ) : error ? (
-            <div className="py-8 text-center space-y-3">
-              <p className="text-rose-700 font-medium">{error}</p>
-              <button
-                type="button"
-                onClick={() => loadGuide(true)}
-                className="px-3.5 py-1.5 bg-slate-900 text-white rounded-md font-semibold"
-              >
-                Tekrar Dene
-              </button>
-            </div>
-          ) : note ? (
+          {note ? (
             <>
+              {isEditing && importOpen && (
+                <div id="guide-import" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <label htmlFor="guide-import-text" className="block font-semibold text-slate-900">
+                    Başlıklı rehber kartı metnini yapıştırın
+                  </label>
+                  <textarea
+                    id="guide-import-text"
+                    autoFocus
+                    rows={7}
+                    value={importText}
+                    onChange={(event) => {
+                      setImportText(event.target.value);
+                      setImportError('');
+                    }}
+                    aria-invalid={Boolean(importError)}
+                    aria-describedby={importError ? 'guide-import-error' : undefined}
+                    className="w-full rounded border border-amber-300 bg-white p-2"
+                  />
+                  {importError && <p id="guide-import-error" role="alert" className="text-rose-700">{importError}</p>}
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={closeImport} className="px-2.5 py-1.5 text-slate-700">
+                      Vazgeç
+                    </button>
+                    <button
+                      type="button"
+                      onClick={applyImport}
+                      disabled={!importText.trim()}
+                      className="rounded-md bg-amber-700 px-2.5 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+                    >
+                      Alanlara Aktar
+                    </button>
+                  </div>
+                </div>
+              )}
               {/* Key Metrics Strip */}
               <div className="grid grid-cols-3 divide-x divide-slate-200 border border-slate-200 rounded-lg bg-stone-50">
                 <div className="p-2.5">
@@ -358,14 +332,14 @@ export function AiGuideModal({
                     />
                   ) : (
                     <div className="font-mono tabular-nums font-bold text-slate-900 mt-0.5">
-                      {note.duration || 60} dk
+                      {note.duration ?? 60} dk
                     </div>
                   )}
                 </div>
                 <div className="p-2.5">
                   <div className="text-[11px] text-slate-500">Kategori</div>
                   <div className="font-semibold text-slate-900 mt-0.5">
-                    {getCategoryLabel(note.tag)}
+                    {getCategoryLabel(importedFields?.tag ?? note.tag)}
                   </div>
                 </div>
                 <div className="p-2.5">
@@ -378,12 +352,29 @@ export function AiGuideModal({
                       className="w-full mt-0.5 p-1 border rounded text-xs"
                     />
                   ) : (
-                    <div className="font-semibold text-slate-900 mt-0.5 truncate" title={note.best_time}>
-                      {note.best_time || 'Sabah saatleri'}
+                    <div className="font-semibold text-slate-900 mt-0.5 break-words" title={note.best_time}>
+                      {bestTimeSummary}
                     </div>
                   )}
                 </div>
               </div>
+
+              {isEditing && (note.duration_note || importedFields?.duration_note) ? (
+                <label className="block text-slate-700">
+                  Süre notu
+                  <textarea
+                    value={editableDurationNote}
+                    onChange={(event) => setEditableDurationNote(event.target.value)}
+                    className="mt-1 w-full rounded border border-amber-300 p-2"
+                    rows={2}
+                  />
+                </label>
+              ) : !isEditing && note.duration_note && (
+                <p className="whitespace-pre-line text-slate-600">{note.duration_note}</p>
+              )}
+              {!isEditing && bestTimeSummary !== bestTime && (
+                <p className="whitespace-pre-line text-slate-600">{bestTime.slice(summaryEnd + 1).trim()}</p>
+              )}
 
               {/* Intro & Story */}
               <div className="space-y-2">
@@ -410,10 +401,10 @@ export function AiGuideModal({
                   </div>
                 ) : (
                   <>
-                    <p className="text-slate-800 font-medium text-sm leading-relaxed">
+                    <p className="whitespace-pre-line text-slate-800 font-medium text-sm leading-relaxed">
                       {note.intro}
                     </p>
-                    <p className="text-slate-600">{note.story}</p>
+                    {note.story && <p className="whitespace-pre-line text-slate-600">{note.story}</p>}
                   </>
                 )}
               </div>
@@ -477,7 +468,7 @@ export function AiGuideModal({
                       rows={2}
                     />
                   ) : (
-                    <p className="text-slate-600">{note.local_tip}</p>
+                    <p className="whitespace-pre-line text-slate-600">{note.local_tip}</p>
                   )}
                 </div>
                 {(note.must_eat_nearby || isEditing) && (
@@ -493,11 +484,25 @@ export function AiGuideModal({
                         rows={2}
                       />
                     ) : (
-                      <p className="text-slate-600">{note.must_eat_nearby}</p>
+                      <p className="whitespace-pre-line text-slate-600">{note.must_eat_nearby}</p>
                     )}
                   </div>
                 )}
               </div>
+              {sources && sources.length > 0 && (
+                <div className="border-t border-slate-200 pt-3">
+                  <h4 className="mb-2 font-semibold text-slate-900">Kaynaklar</h4>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {sources.map(({ title, uri }) => (
+                      <li key={uri}>
+                        <a href={uri} target="_blank" rel="noreferrer" title={uri} className="text-amber-800 underline">
+                          {title || uri}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </>
           ) : null}
         </div>
@@ -512,7 +517,7 @@ export function AiGuideModal({
                   ? 'Önbellekten açıldı'
                   : note?.elapsedMs
                   ? `${(note.elapsedMs / 1000).toFixed(2)} sn`
-                  : 'Manuel / Hazır Şablon'}
+                  : note?.modelUsed === 'İçe aktarıldı' ? 'İçe aktarıldı' : 'Manuel / Hazır Şablon'}
               </span>
             </div>
 
@@ -534,18 +539,18 @@ export function AiGuideModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                loadGuide(true);
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 rounded-md transition-colors"
-              title="Yapay zekadan güncel bilgileri getir"
-            >
-              {loading ? <Loader2 className="w-3 h-3 animate-spin text-amber-600" /> : <RefreshCw className="w-3 h-3" />}
-              <span>Yenile (AI Getir)</span>
-            </button>
+            {isEditing && (
+              <button
+                type="button"
+                onClick={() => importOpen ? closeImport() : setImportOpen(true)}
+                aria-expanded={importOpen}
+                aria-controls={importOpen ? 'guide-import' : undefined}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 rounded-md transition-colors"
+              >
+                <Upload className="w-3 h-3" />
+                <span>İçe Aktar</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleClose}

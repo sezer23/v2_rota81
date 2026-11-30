@@ -99,6 +99,7 @@ export interface AiGuideNote {
   must_eat_nearby?: string;
   best_time: string;
   duration: number;
+  duration_note?: string;
   tag: string;
   sources?: AiGuideSource[];
   mode: 'fast' | 'live_search';

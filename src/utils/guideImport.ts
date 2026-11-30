@@ -1,0 +1,108 @@
+import { CATEGORY_DEFINITIONS, normalizeTag } from '../data/categories';
+import type { AiGuideNote, AiGuideSource } from '../types';
+
+const headings = [
+  'Önerilen Süre',
+  'Kategori',
+  'En İyi Zaman',
+  'Tanıtım',
+  'Kaçırılmaması Gereken Detaylar',
+  'Rehber Tüyosu',
+  'Yakında Ne Yenir?',
+] as const;
+
+type Heading = (typeof headings)[number];
+
+const listItem = /^\s*(?:[-+*•–—]|\d+[.)])\s+/u;
+
+function fold(text: string) {
+  return text.toLocaleLowerCase('tr-TR').normalize('NFD')
+    .replace(/\p{M}/gu, '').replace(/ı/gu, 'i');
+}
+
+export function parseGuideImport(input: string): Partial<AiGuideNote> {
+  const sections = new Map<Heading, string[]>();
+  const sources = new Map<string, AiGuideSource>();
+  let activeSection: string[] | undefined;
+
+  function cleanText(text: string) {
+    return text
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+(?:\([^\s()]*\)[^\s)]*)*)\)/giu, (_, title: string, uri: string) => {
+        sources.set(uri, sources.get(uri) ?? { title: title.trim(), uri });
+        return '';
+      })
+      .replace(/\*\*(.+?)\*\*|__(.+?)__/gu, '$1$2')
+      .replace(/&#(?:x20|32);/giu, ' ')
+      .trim();
+  }
+
+  for (const line of input.normalize('NFC').split(/\r\n?|\n/u)) {
+    const colon = line.indexOf(':');
+    const label = (colon < 0 ? line : line.slice(0, colon)).trim()
+      .replace(/^#{1,6}\s*/u, '')
+      .replace(/\*\*|__/gu, '')
+      .replace(/^\d+[.)]\s*/u, '')
+      .trim();
+    const heading = headings.find((name) => fold(name) === fold(label));
+    if (heading) {
+      if (sections.has(heading)) throw new Error('“' + heading + '” başlığı birden fazla kez yer alıyor.');
+      activeSection = [];
+      sections.set(heading, activeSection);
+      if (colon >= 0) activeSection.push(line.slice(colon + 1).replace(/^(?:\*\*|__)/u, ''));
+    } else {
+      activeSection?.push(line);
+    }
+  }
+
+  function readSection(heading: Heading) {
+    const text = cleanText(sections.get(heading)?.join('\n') ?? '');
+    if (!text) throw new Error('“' + heading + '” bölümü eksik veya boş.');
+    return text;
+  }
+
+  const durationText = readSection('Önerilen Süre');
+  const durationMatch = durationText.match(/^(\d+)(?:\s*(?:dakika|dk))?\.?(?=\s|$)/iu);
+  const duration = Number(durationMatch?.[1]);
+  if (!durationMatch || !Number.isSafeInteger(duration) || duration < 0) {
+    throw new Error('Önerilen süreyi dakika olarak girin. Örneğin “60 dk.”');
+  }
+
+  const category = readSection('Kategori');
+  const knownCategory = CATEGORY_DEFINITIONS.find(({ label, shortLabel }) =>
+    fold(label) === fold(category) || fold(shortLabel) === fold(category),
+  );
+  const [intro, ...story] = readSection('Tanıtım').split(/\n\s*\n/u);
+  const detailLines = sections.get('Kaçırılmaması Gereken Detaylar') ?? [];
+  const hasListItems = detailLines.some((line) => listItem.test(line));
+  const details: string[] = [];
+  for (const line of detailLines) {
+    const detail = cleanText(line.replace(listItem, ''));
+    if (!detail) continue;
+    if (hasListItems && !listItem.test(line) && details.length > 0) {
+      details[details.length - 1] += ' ' + detail;
+    } else {
+      details.push(detail);
+    }
+  }
+  if (!details.length) throw new Error('“Kaçırılmaması Gereken Detaylar” bölümü eksik veya boş.');
+
+  const bestTime = readSection('En İyi Zaman');
+  const tip = readSection('Rehber Tüyosu');
+  const foodLines = sections.get('Yakında Ne Yenir?');
+  const food = foodLines?.length ? readSection('Yakında Ne Yenir?') : undefined;
+  return {
+    duration,
+    duration_note: durationText.slice(durationMatch[0].length).trim(),
+    tag: knownCategory?.tag ?? normalizeTag(category),
+    best_time: bestTime,
+    intro,
+    story: story.join('\n\n'),
+    highlights: details,
+    local_tip: tip,
+    ...(food !== undefined ? { must_eat_nearby: food } : {}),
+    sources: [...sources.values()],
+    mode: 'fast',
+    modelUsed: 'İçe aktarıldı',
+    elapsedMs: undefined,
+  };
+}

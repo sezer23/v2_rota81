@@ -10,6 +10,7 @@ interface TopNavProps {
   email?: string;
   onSignOut: () => void;
   signingOut: boolean;
+  accountType: 'traveler' | 'hotel' | 'agency' | 'transport';
 }
 
 export function TopNav({
@@ -18,15 +19,15 @@ export function TopNav({
   onOpenCustomPlace,
   showAgency,
   email, onSignOut, signingOut,
+  accountType,
 }: TopNavProps) {
-  const navItems: Array<{ id: ActiveWorkspaceView; label: string }> = [
-    { id: 'city-selection', label: 'Şehir Seç' },
-    { id: 'planner', label: 'Planlayıcı' },
-    { id: 'hotels', label: 'Oteller' },
-    ...(showAgency ? [{ id: 'agency' as const, label: 'Acente Profili' }] : []),
-    { id: 'turkey-atlas', label: '81 İl Kataloğu' },
-    { id: 'report', label: 'Rapor & Çıktı' },
-  ];
+  const navItems: Array<{ id: ActiveWorkspaceView; label: string }> = accountType === 'hotel'
+    ? [{ id: 'hotels', label: 'Otel Hesabım' }]
+    : accountType === 'agency'
+      ? [{ id: 'agency', label: 'Acente Profili' }, { id: 'city-selection', label: 'Şehir Seç' }, { id: 'planner', label: 'Planlayıcı' }, { id: 'report', label: 'Rapor & Çıktı' }]
+      : accountType === 'transport'
+        ? [{ id: 'transport', label: 'Araç Firması Profili' }]
+        : [{ id: 'city-selection', label: 'Şehir Seç' }, { id: 'planner', label: 'Planlayıcı' }, { id: 'hotels', label: 'Oteller' }, { id: 'turkey-atlas', label: '81 İl Kataloğu' }, { id: 'report', label: 'Rapor & Çıktı' }, ...(showAgency ? [{ id: 'agency' as const, label: 'Acente Profili' }] : [])];
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
@@ -34,7 +35,7 @@ export function TopNav({
         {/* Zone 1: Wordmark */}
         <button
           type="button"
-          onClick={() => onChangeView('planner')}
+          onClick={() => onChangeView(accountType === 'hotel' ? 'hotels' : accountType === 'agency' ? 'agency' : accountType === 'transport' ? 'transport' : 'planner')}
           className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 rounded"
         >
           Rota81
@@ -74,14 +75,14 @@ export function TopNav({
             </button>
           </div>
         </details>}
-        <button
+        {accountType !== 'hotel' && accountType !== 'transport' && <button
           type="button"
           onClick={onOpenCustomPlace}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Durak Ekle</span>
-        </button>
+        </button>}
         </div>
       </div>
     </header>

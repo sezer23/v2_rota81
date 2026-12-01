@@ -138,7 +138,7 @@ export interface AiWizardResponse {
   elapsedMs?: number;
 }
 
-export type ActiveWorkspaceView = 'city-selection' | 'planner' | 'hotels' | 'agency' | 'turkey-atlas' | 'report';
+export type ActiveWorkspaceView = 'city-selection' | 'planner' | 'hotels' | 'agency' | 'transport' | 'turkey-atlas' | 'report';
 
 export type HotelRoomRate = {
   id: string;

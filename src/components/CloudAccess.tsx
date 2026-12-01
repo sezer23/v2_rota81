@@ -7,6 +7,7 @@ export function CloudAccess() {
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [accountType, setAccountType] = useState<'traveler' | 'hotel' | 'agency' | 'transport'>('traveler');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -21,7 +22,7 @@ export function CloudAccess() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: fullName.trim(), phone: phone.trim() } },
+          options: { data: { full_name: fullName.trim(), phone: phone.trim(), account_type: accountType } },
         });
         if (error) throw error;
         if (!data.session) {
@@ -50,6 +51,14 @@ export function CloudAccess() {
         </p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           {mode === 'signup' && <>
+            <label className="block text-sm font-medium">Hesap türü
+              <select value={accountType} onChange={(event) => setAccountType(event.target.value as typeof accountType)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal">
+                <option value="traveler">Gezgin</option>
+                <option value="hotel">Otel</option>
+                <option value="agency">Acente</option>
+                <option value="transport">Araç firması</option>
+              </select>
+            </label>
             <label className="block text-sm font-medium">Ad soyad<input autoComplete="name" required value={fullName} onChange={(event) => setFullName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100" /></label>
             <label className="block text-sm font-medium">Telefon<input autoComplete="tel" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100" /></label>
           </>}

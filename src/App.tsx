@@ -40,7 +40,7 @@ import type { PersistedPlannerState } from './types/persistence';
 const STORAGE_KEY = 'rota81_planner_state_v1';
 const EXPORT_VERSION = 2;
 const VIEW_KEY = 'rota81_active_view_v1';
-const VALID_VIEWS = ['city-selection', 'planner', 'hotels', 'agency', 'turkey-atlas', 'report'];
+const VALID_VIEWS = ['city-selection', 'planner', 'hotels', 'agency', 'transport', 'turkey-atlas', 'report'];
 
 type PersistedState = PersistedPlannerState;
 
@@ -202,12 +202,19 @@ export default function App() {
     }
   }
   const accountId = session?.user.id;
+  const accountType = (['hotel', 'agency', 'transport'].includes(String(session?.user.user_metadata.account_type))
+    ? session?.user.user_metadata.account_type : 'traveler') as 'traveler' | 'hotel' | 'agency' | 'transport';
   const plannerStorageKey = accountId ? `${STORAGE_KEY}:${accountId}` : STORAGE_KEY;
   const [staffAccountId, setStaffAccountId] = useState<string | null>(null);
   const isStaff = !isCloudConfigured || Boolean(accountId && staffAccountId === accountId);
   const [authLoading, setAuthLoading] = useState(isCloudConfigured);
   const [loadedAccountId, setLoadedAccountId] = useState<string | null>(null);
   const cloudReady = !isCloudConfigured || Boolean(accountId && loadedAccountId === accountId);
+  useEffect(() => {
+    if (!accountId) return;
+    const destination = accountType === 'hotel' ? 'hotels' : accountType === 'agency' ? 'agency' : accountType === 'transport' ? 'transport' : 'planner';
+    setActiveView(destination);
+  }, [accountId, accountType]);
   const [cloudLoadError, setCloudLoadError] = useState('');
   const [cloudSaveStatus, setCloudSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [cloudLoadAttempt, setCloudLoadAttempt] = useState(0);
@@ -1148,6 +1155,7 @@ export default function App() {
       <TopNav
         activeView={activeView}
         showAgency={Boolean(accountId)}
+        accountType={accountType}
         email={session?.user.email}
         onSignOut={() => void signOut()}
         signingOut={signingOut}
@@ -1409,6 +1417,12 @@ export default function App() {
 
         {activeView === 'agency' && accountId && (
           <AgencyProfile key={accountId} userId={accountId} onOpenPlanner={() => setActiveView('planner')} />
+        )}
+        {activeView === 'transport' && (
+          <section className="mx-auto max-w-3xl space-y-3 rounded-xl border border-slate-200 bg-white p-6">
+            <h1 className="font-display text-xl font-bold">Araç Firması Profili</h1>
+            <p className="text-sm text-slate-600">Bu hesap araç firmaları için ayrılmıştır. Firma bilgileri ve araç teklifleri paneli sonraki geliştirme aşamasında tamamlanacaktır.</p>
+          </section>
         )}
 
         {activeView === 'turkey-atlas' && (

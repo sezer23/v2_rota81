@@ -34,6 +34,7 @@ import { AiGuideModal } from './components/AiGuideModal';
 import { CustomPlaceModal } from './components/CustomPlaceModal';
 import { ReportPreviewView } from './components/ReportPreviewView';
 import { CloudAccess } from './components/CloudAccess';
+import { BusinessRegistration } from './components/BusinessRegistration';
 import { isCloudConfigured, loadPlannerState, savePlannerState, supabase } from './utils/supabase';
 import type { PersistedPlannerState } from './types/persistence';
 
@@ -1132,6 +1133,119 @@ export default function App() {
   if (isCloudConfigured && authLoading) {
     return <main className="min-h-screen flex items-center justify-center bg-stone-50 text-sm text-slate-600">Bulut hesabınız kontrol ediliyor…</main>;
   }
+  const [businessCheck, setBusinessCheck] = useState<{
+    key: string;
+    status: 'loading' | 'required' | 'complete' | 'error';
+  } | null>(null);
+
+  const businessKey = `${accountId || ''}:${accountType}`;
+
+  useEffect(() => {
+    const client = supabase;
+
+    if (!client || !accountId ||
+        (accountType !== 'hotel' && accountType !== 'agency')) {
+      setBusinessCheck(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    setBusinessCheck({
+      key: businessKey,
+      status: 'loading'
+    });
+
+    async function checkBusiness() {
+      try {
+        const { data, error } = await client!
+          .from('rota81_business_private')
+          .select('user_id')
+          .eq('user_id', accountId)
+          .eq('business_type', accountType)
+          .maybeSingle();
+
+        if (cancelled) return;
+
+        setBusinessCheck({
+          key: businessKey,
+          status: error ? 'error' : data ? 'complete' : 'required'
+        });
+      } catch {
+        if (!cancelled) {
+          setBusinessCheck({
+            key: businessKey,
+            status: 'error'
+          });
+        }
+      }
+    }
+
+    void checkBusiness();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, accountType, businessKey]);
+
+  if (
+    isCloudConfigured &&
+    session &&
+    (accountType === 'hotel' || accountType === 'agency')
+  ) {
+    if (
+      businessCheck?.key !== businessKey ||
+      businessCheck.status === 'loading'
+    ) {
+      return (
+        <div className="flex min-h-screen items-center justify-center">
+          <p>Kurumsal profil kontrol ediliyor...</p>
+        </div>
+      );
+    }
+
+    if (businessCheck.status === 'error') {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+          <p>Kurumsal profil kontrol edilemedi.</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-white"
+          >
+            Tekrar dene
+          </button>
+          <button onClick={() => void supabase?.auth.signOut()}>
+            Oturumu kapat
+          </button>
+        </div>
+      );
+    }
+
+    if (businessCheck.status === 'required') {
+      return (
+        <>
+          <div className="flex justify-end border-b bg-white p-3">
+            <button
+              onClick={() => void supabase?.auth.signOut()}
+              className="rounded-lg border px-4 py-2 text-sm"
+            >
+              Oturumu kapat
+            </button>
+          </div>
+
+          <BusinessRegistration
+            accountType={accountType}
+            email={session.user.email || ''}
+            onComplete={() => setBusinessCheck({
+              key: businessKey,
+              status: 'complete'
+            })}
+          />
+        </>
+      );
+    }
+  }
+
   if (isCloudConfigured && !session) return <CloudAccess />;
   if (isCloudConfigured && session && !cloudReady) {
     return (

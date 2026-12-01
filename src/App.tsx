@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LogOut, Route, X } from 'lucide-react';
+import { Route, X } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import {
   ActiveWorkspaceView,
@@ -186,6 +186,21 @@ export default function App() {
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [activeView, setActiveView] = useState<ActiveWorkspaceView>(loadInitialView);
   const [session, setSession] = useState<Session | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOut() {
+    if (!supabase || !session || signingOut) return;
+    setSigningOut(true);
+    try {
+      await savePlannerState(session.user.id, { ...stateRef.current, dirtyCities: [] });
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Çıkış yapılamadı. Tekrar deneyin.');
+    } finally {
+      setSigningOut(false);
+    }
+  }
   const accountId = session?.user.id;
   const plannerStorageKey = accountId ? `${STORAGE_KEY}:${accountId}` : STORAGE_KEY;
   const [staffAccountId, setStaffAccountId] = useState<string | null>(null);
@@ -1133,6 +1148,9 @@ export default function App() {
       <TopNav
         activeView={activeView}
         showAgency={Boolean(accountId)}
+        email={session?.user.email}
+        onSignOut={() => void signOut()}
+        signingOut={signingOut}
         onChangeView={setActiveView}
         onOpenCustomPlace={() => setCustomModalOpen(true)}
       />
@@ -1169,9 +1187,6 @@ export default function App() {
               <span className={cloudSaveStatus === 'error' ? 'text-rose-700' : cloudSaveStatus === 'saving' ? 'text-amber-700' : 'text-emerald-700'}>
                 {cloudSaveStatus === 'saving' ? 'Buluta kaydediliyor…' : cloudSaveStatus === 'error' ? 'Bulut kaydı başarısız' : cloudSaveStatus === 'saved' ? 'Buluta kaydedildi' : 'Bulut senkronizasyonu etkin'}
               </span>
-              <button type="button" onClick={() => { void supabase?.auth.signOut(); }} className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900" title={session.user.email || 'Oturumu kapat'}>
-                <LogOut className="h-3 w-3" /> Çıkış
-              </button>
             </div>
           )}
           {!isCloudConfigured && (

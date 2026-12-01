@@ -1,5 +1,5 @@
 
-import { Plus } from 'lucide-react';
+import { CircleUserRound, Plus } from 'lucide-react';
 import { ActiveWorkspaceView } from '../types';
 
 interface TopNavProps {
@@ -7,6 +7,9 @@ interface TopNavProps {
   onChangeView: (view: ActiveWorkspaceView) => void;
   onOpenCustomPlace: () => void;
   showAgency: boolean;
+  email?: string;
+  onSignOut: () => void;
+  signingOut: boolean;
 }
 
 export function TopNav({
@@ -14,6 +17,7 @@ export function TopNav({
   onChangeView,
   onOpenCustomPlace,
   showAgency,
+  email, onSignOut, signingOut,
 }: TopNavProps) {
   const navItems: Array<{ id: ActiveWorkspaceView; label: string }> = [
     { id: 'city-selection', label: 'Şehir Seç' },
@@ -58,6 +62,18 @@ export function TopNav({
           })}
         </nav>
 
+        <div className="flex shrink-0 items-center gap-2">
+        {email && <details className="relative">
+          <summary aria-label="Profilim" className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-stone-50">
+            <CircleUserRound className="size-4" /><span className="hidden sm:inline">Profilim</span>
+          </summary>
+          <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+            <p className="break-all px-2 pb-3 text-sm text-slate-600">{email}</p>
+            <button type="button" disabled={signingOut} onClick={onSignOut} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium hover:bg-stone-50">
+              {signingOut ? 'Çıkış yapılıyor…' : 'Çıkış yap'}
+            </button>
+          </div>
+        </details>}
         <button
           type="button"
           onClick={onOpenCustomPlace}
@@ -66,6 +82,7 @@ export function TopNav({
           <Plus className="w-3.5 h-3.5" />
           <span>Durak Ekle</span>
         </button>
+        </div>
       </div>
     </header>
   );

@@ -44,7 +44,7 @@ export function CloudAccess() {
         <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
           <KeyRound className="h-6 w-6" />
         </div>
-        <h1 className="text-xl font-bold">Rota81 üyelik girişi</h1>
+        <h1 className="text-xl font-bold">{mode === 'login' ? 'Profilinle giriş yap' : 'Rota81 hesabı oluştur'}</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           Tur taslağınızı oluşturmak, otel müsaitliği istemek ve taleplerinizi takip etmek için giriş yapın.
         </p>

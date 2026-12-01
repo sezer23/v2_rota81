@@ -3,54 +3,88 @@ import type { Place, TourDay } from '../types';
 import { calculatePairDistance, hasCoords, sanitizeCityName } from './geoAndTime';
 
 type Coordinates = Pick<Place, 'lat' | 'lng'>;
+type RouteCities = ReadonlyMap<string, { name: string; center?: Coordinates }>;
+type RouteEstimate = { km: number; driveMins: number } | { error: string };
 
-function cityKey(name: string) {
+export function cityKey(name: string) {
   return name.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/gu, 'i');
 }
 
-const provincesByKey = new Map(PROVINCES_81.map((province) => [cityKey(province.name), province]));
+const provincesByKey = new Map(PROVINCES_81.map((province) => [
+  cityKey(province.name),
+  { name: province.name, center: province },
+]));
 
-export function suggestCityRoute(days: TourDay[], keepEndpoints: boolean) {
-  const cities = new Map<string, { name: string; stops: Coordinates[] }>();
+export function getCityRouteData(days: TourDay[], catalogPlaces: Place[] = [], selectedCities: string[] = []) {
+  const cities = new Map<string, { name: string; center?: Coordinates }>(provincesByKey);
+  const customCities = new Map<string, { name: string; stops: Coordinates[] }>();
   const current: string[] = [];
-  for (const day of days) {
-    for (const stop of day.places) {
-      const rawName = stop.city?.trim();
-      if (!rawName) continue;
-      const name = sanitizeCityName(rawName);
-      const key = cityKey(name);
-      if (key === 'genel') continue;
-      const city = cities.get(key) ?? { name: provincesByKey.get(key)?.name ?? name, stops: [] };
-      if (hasCoords(stop) && Math.abs(stop.lat) <= 90 && Math.abs(stop.lng) <= 180) {
+  function registerCity(rawName: string | undefined, stop?: Place) {
+    if (!rawName?.trim()) return;
+    const name = sanitizeCityName(rawName);
+    const key = cityKey(name);
+    if (key === 'genel') return;
+    if (!provincesByKey.has(key)) {
+      const city = customCities.get(key) ?? { name, stops: [] };
+      if (stop && hasCoords(stop) && Math.abs(stop.lat) <= 90 && Math.abs(stop.lng) <= 180) {
         city.stops.push({ lat: Number(stop.lat), lng: Number(stop.lng) });
       }
-      cities.set(key, city);
-      if (current.at(-1) !== key) current.push(key);
+      customCities.set(key, city);
     }
+    return key;
   }
 
-  const labels = (order: string[]) => order.map((key) => cities.get(key)!.name);
-  const unique = [...cities.keys()];
-  if (unique.length < 2) return { status: 'too-few' as const };
+  for (const day of days) {
+    for (const stop of day.places) {
+      const key = registerCity(stop.city, stop);
+      if (key && current.at(-1) !== key) current.push(key);
+    }
+  }
+  for (const stop of catalogPlaces) registerCity(stop.city, stop);
+  const selected = [...new Set(selectedCities.flatMap((name) => {
+    const key = registerCity(name);
+    return key ? [key] : [];
+  }))];
 
-  const centers = new Map<string, Coordinates>();
-  for (const [key, { stops }] of cities) {
-    const province = provincesByKey.get(key);
-    if (province) {
-      centers.set(key, province);
-    } else if (stops.length) {
-      centers.set(key, {
+  for (const [key, { name, stops }] of customCities) {
+    cities.set(key, {
+      name,
+      center: stops.length ? {
         lat: stops.reduce((sum, stop) => sum + stop.lat, 0) / stops.length,
         lng: stops.reduce((sum, stop) => sum + stop.lng, 0) / stops.length,
-      });
-    }
+      } : undefined,
+    });
   }
-  const missing = unique.filter((key) => !centers.has(key));
-  if (missing.length) return { status: 'missing' as const, cities: labels(missing) };
+  return { cities, current: selected.length ? selected : current };
+}
+
+export function estimateCityRoute(order: string[], cities: RouteCities): RouteEstimate {
+  const unique = [...new Set(order)];
+  if (unique.length < 2) return { error: 'En az iki farklı şehir seç.' };
+  const missing = unique.filter((key) => !cities.get(key)?.center);
+  if (missing.length) {
+    return { error: 'Konum bilgisi eksik: ' + missing.map((key) => cities.get(key)?.name ?? key).join(', ') };
+  }
+  let km = 0;
+  let driveMins = 0;
+  for (let index = 1; index < order.length; index++) {
+    if (order[index - 1] === order[index]) continue;
+    const from = cities.get(order[index - 1])!.center!;
+    const to = cities.get(order[index])!.center!;
+    const leg = calculatePairDistance(from, to);
+    km += leg.roadKm;
+    driveMins += leg.driveMins;
+  }
+  return { km: Math.round(km * 10) / 10, driveMins };
+}
+
+export function suggestCityRoute(current: string[], cities: RouteCities, keepEndpoints: boolean) {
+  const unique = [...new Set(current)];
+  if (unique.length < 2 || unique.some((key) => !cities.get(key)?.center)) return current;
 
   const legs = new Map(unique.map((from) => [
     from,
-    new Map(unique.map((to) => [to, calculatePairDistance(centers.get(from)!, centers.get(to)!)])),
+    new Map(unique.map((to) => [to, calculatePairDistance(cities.get(from)!.center!, cities.get(to)!.center!)])),
   ]));
   const leg = (from: string, to: string) => legs.get(from)!.get(to)!;
   const distance = (from: string, to: string) => Math.round(leg(from, to).roadKm * 10);
@@ -120,14 +154,5 @@ export function suggestCityRoute(days: TourDay[], keepEndpoints: boolean) {
     }
   }
 
-  const estimate = (order: string[]) => ({
-    cities: labels(order),
-    km: routeDistance(order) / 10,
-    driveMins: order.slice(1).reduce((total, city, index) => total + leg(order[index], city).driveMins, 0),
-  });
-  return {
-    status: 'ready' as const,
-    current: estimate(current),
-    suggested: estimate(best),
-  };
+  return best;
 }

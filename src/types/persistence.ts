@@ -7,6 +7,7 @@ export interface PersistedPlannerState {
   activeDayId: string | null;
   activeRegion: RegionName | 'Tümü';
   activeCity: string;
+  selectedCities: string[];
   activeCategory: string;
   customPlaces: Place[];
   editedPlaces: Record<string, Place>;

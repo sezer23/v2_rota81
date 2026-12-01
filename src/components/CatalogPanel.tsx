@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -28,6 +28,7 @@ import { PROVINCE_BY_NAME, PROVINCES_81 } from '../data/turkeyCatalog';
 interface CatalogPanelProps {
   catalogPlaces: Place[];
   cities: string[];
+  cityScope?: string[];
   activeRegion: RegionName | 'Tümü';
   onChangeRegion: (r: RegionName | 'Tümü') => void;
   activeCity: string;
@@ -49,6 +50,7 @@ interface CatalogPanelProps {
 export function CatalogPanel({
   catalogPlaces,
   cities,
+  cityScope,
   activeRegion,
   onChangeRegion,
   activeCity,
@@ -76,14 +78,26 @@ export function CatalogPanel({
   const [addingCityMode, setAddingCityMode] = useState(false);
   const [newCityName, setNewCityName] = useState('');
 
+  const scopedCities = useMemo(() => cityScope?.length ? new Set(cityScope) : null, [cityScope]);
+  const scopedPlaces = useMemo(
+    () => scopedCities ? catalogPlaces.filter((place) => scopedCities.has(place.city)) : catalogPlaces,
+    [catalogPlaces, scopedCities],
+  );
+
+  useEffect(() => {
+    setSearchQuery('');
+    setCitySearch('');
+    setCityPickerOpen(false);
+  }, [cityScope]);
+
   // Count places per city
   const cityCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const p of catalogPlaces) {
+    for (const p of scopedPlaces) {
       counts[p.city] = (counts[p.city] || 0) + 1;
     }
     return counts;
-  }, [catalogPlaces]);
+  }, [scopedPlaces]);
 
   // Provinces filtered by region + citySearch
   const visibleProvinces = useMemo(() => {
@@ -102,6 +116,7 @@ export function CatalogPanel({
 
     const combined = [...PROVINCES_81, ...customCities];
     return combined.filter((prov) => {
+      if (scopedCities && !scopedCities.has(prov.name)) return false;
       const regionMatch =
         activeRegion === 'Tümü' ||
         prov.plate === '--' ||
@@ -113,12 +128,12 @@ export function CatalogPanel({
         prov.plate.includes(q)
       );
     });
-  }, [activeRegion, cities, citySearch]);
+  }, [activeRegion, cities, citySearch, scopedCities]);
 
   // Filtered catalog places
   const filteredPlaces = useMemo(() => {
     const q = searchQuery.trim().toLocaleLowerCase('tr-TR');
-    return catalogPlaces.filter((item) => {
+    return scopedPlaces.filter((item) => {
       const itemRegion = item.region || PROVINCE_BY_NAME[item.city]?.region;
       const matchRegion =
         activeRegion === 'Tümü' || !itemRegion || itemRegion === activeRegion;
@@ -135,13 +150,13 @@ export function CatalogPanel({
 
       return matchRegion && matchCity && matchCat && matchSearch;
     });
-  }, [catalogPlaces, activeRegion, activeCity, activeCategory, searchQuery]);
+  }, [scopedPlaces, activeRegion, activeCity, activeCategory, searchQuery]);
 
   // Category counts for current city/region filter
   const categoryCountsInScope = useMemo(() => {
     const q = searchQuery.trim().toLocaleLowerCase('tr-TR');
     const map: Record<string, number> = {};
-    for (const item of catalogPlaces) {
+    for (const item of scopedPlaces) {
       const itemRegion = item.region || PROVINCE_BY_NAME[item.city]?.region;
       const matchRegion =
         activeRegion === 'Tümü' || !itemRegion || itemRegion === activeRegion;
@@ -157,7 +172,7 @@ export function CatalogPanel({
       }
     }
     return map;
-  }, [catalogPlaces, activeRegion, activeCity, searchQuery]);
+  }, [scopedPlaces, activeRegion, activeCity, searchQuery]);
 
   // Grouped by category
   const groupedPlaces = useMemo(() => {
@@ -412,7 +427,7 @@ export function CatalogPanel({
               81 İl Türkiye Gezi Kataloğu
             </h2>
             <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              {PROVINCES_81.length} il · {filteredPlaces.length} listelenen durak (toplam {catalogPlaces.length})
+              {scopedCities ? scopedCities.size + ' seçili şehir' : PROVINCES_81.length + ' il'} · {filteredPlaces.length} listelenen durak (toplam {scopedPlaces.length})
             </p>
           </div>
 
@@ -507,7 +522,7 @@ export function CatalogPanel({
                 İl:{' '}
                 <strong className="text-slate-900 font-semibold">
                   {activeCity === 'Tümü'
-                    ? 'Tüm İller (81 İl)'
+                    ? scopedCities ? 'Seçilen Şehirler (' + scopedCities.size + ')' : 'Tüm İller (81 İl)'
                     : `${PROVINCE_BY_NAME[activeCity]?.plate ? `${PROVINCE_BY_NAME[activeCity].plate} · ` : ''}${activeCity}`}
                 </strong>
               </span>
@@ -541,9 +556,9 @@ export function CatalogPanel({
                         : 'text-slate-700 hover:bg-stone-50'
                     }`}
                   >
-                    <span>Tüm İller</span>
+                    <span>{scopedCities ? 'Seçilen Şehirler' : 'Tüm İller'}</span>
                     <span className="font-mono tabular-nums text-[11px] text-slate-400">
-                      {catalogPlaces.length} yer
+                      {scopedPlaces.length} yer
                     </span>
                   </button>
                   {visibleProvinces.map((prov) => {

@@ -26,6 +26,7 @@ import {
 import { fetchServerCatalog, saveCityCatalog } from './utils/catalogClient';
 import { TopNav } from './components/TopNav';
 import { CatalogPanel } from './components/CatalogPanel';
+import { PlannerCities } from './components/PlannerCities';
 import { ItineraryBoard, type SavedTemplate } from './components/ItineraryBoard';
 import { AiGuideModal } from './components/AiGuideModal';
 import { CustomPlaceModal } from './components/CustomPlaceModal';
@@ -90,6 +91,12 @@ function loadInitialView(): ActiveWorkspaceView {
   return 'planner';
 }
 
+function readSelectedCities(value: unknown): string[] {
+  return Array.isArray(value)
+    ? [...new Set(value.flatMap((city) => typeof city === 'string' && city.trim() ? [city.trim()] : []))]
+    : [];
+}
+
 function loadInitialState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -101,6 +108,7 @@ function loadInitialState(): PersistedState {
         activeDayId: parsed.activeDayId || null,
         activeRegion: parsed.activeRegion || 'Tümü',
         activeCity: parsed.activeCity || 'Tümü',
+        selectedCities: readSelectedCities(parsed.selectedCities),
         activeCategory: parsed.activeCategory || 'Tümü',
         customPlaces: Array.isArray(parsed.customPlaces) ? parsed.customPlaces : [],
         editedPlaces: parsed.editedPlaces || {},
@@ -120,6 +128,7 @@ function loadInitialState(): PersistedState {
     activeDayId: null,
     activeRegion: 'Tümü',
     activeCity: 'Tümü',
+    selectedCities: [],
     activeCategory: 'Tümü',
     customPlaces: [],
     editedPlaces: {},
@@ -216,7 +225,11 @@ export default function App() {
     loadPlannerState(session.user.id).then(async (remoteState) => {
       if (cancelled) return;
       if (remoteState) {
-        const normalized = { ...remoteState, dirtyCities: [] } as PersistedState;
+        const normalized: PersistedState = {
+          ...remoteState,
+          dirtyCities: [],
+          selectedCities: readSelectedCities(remoteState.selectedCities),
+        };
         setState(normalized);
         saveStateToStorage(normalized);
       } else {
@@ -927,6 +940,7 @@ export default function App() {
       activeDayId: state.activeDayId,
       activeRegion: state.activeRegion,
       activeCity: state.activeCity,
+      selectedCities: state.selectedCities,
       activeCategory: state.activeCategory,
       customPlaces: state.customPlaces,
       editedPlaces: state.editedPlaces,
@@ -981,6 +995,7 @@ export default function App() {
             activeDayId,
             activeRegion: (parsed.activeRegion as PersistedState['activeRegion']) || prev.activeRegion,
             activeCity: typeof parsed.activeCity === 'string' ? parsed.activeCity : prev.activeCity,
+            selectedCities: readSelectedCities(parsed.selectedCities),
             activeCategory:
               typeof parsed.activeCategory === 'string' ? parsed.activeCategory : prev.activeCategory,
             // Dosyada varsa birebir geri yükle (çoğalma olmasın), yoksa mevcut kalsın
@@ -1142,16 +1157,34 @@ export default function App() {
       )}
 
       {/* Main Content Container */}
-      <main className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 py-5 flex-1">
+      <main className={activeView === 'planner'
+        ? 'max-w-[1440px] 2xl:max-w-[1760px] mx-auto w-full px-4 sm:px-6 py-5 flex-1'
+        : 'max-w-[1440px] mx-auto w-full px-4 sm:px-6 py-5 flex-1'}>
         {activeView === 'planner' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_16rem]">
+            <div className="row-start-1 lg:col-span-12 2xl:col-span-1 2xl:col-start-3">
+              <PlannerCities
+                cities={allCities}
+                selected={state.selectedCities}
+                days={state.days}
+                catalogPlaces={catalogPlaces}
+                onChange={(selectedCities) => setState((prev) => ({
+                  ...prev,
+                  selectedCities,
+                  activeRegion: 'Tümü',
+                  activeCity: 'Tümü',
+                  activeCategory: 'Tümü',
+                }))}
+              />
+            </div>
+            <div className="min-w-0 lg:col-span-5 2xl:col-span-1 2xl:col-start-1 2xl:row-start-1">
               <CatalogPanel
                 catalogPlaces={catalogPlaces}
                 cities={allCities}
+                cityScope={state.selectedCities}
                 activeRegion={state.activeRegion}
                 onChangeRegion={(r) => setState((prev) => ({ ...prev, activeRegion: r }))}
-                activeCity={state.activeCity}
+                activeCity={state.selectedCities.length && !state.selectedCities.includes(state.activeCity) ? 'Tümü' : state.activeCity}
                 onChangeCity={(c) => setState((prev) => ({ ...prev, activeCity: c }))}
                 activeCategory={state.activeCategory}
                 onChangeCategory={(cat) =>
@@ -1172,14 +1205,14 @@ export default function App() {
                     customCities: prev.customCities.includes(clean)
                       ? prev.customCities
                       : [...prev.customCities, clean],
-                    activeCity: clean,
+                    activeCity: prev.selectedCities.length ? 'Tümü' : clean,
                   }));
                   showToast(`"${clean}" şehir listesine eklendi.`);
                 }}
               />
             </div>
 
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7 2xl:col-span-1 2xl:col-start-2 2xl:row-start-1">
               <ItineraryBoard
                 tourTitle={state.tourTitle}
                 onChangeTourTitle={(val) => setState((prev) => ({ ...prev, tourTitle: val }))}
@@ -1213,6 +1246,7 @@ export default function App() {
                     activeDayId: null,
                     activeRegion: 'Tümü',
                     activeCity: 'Tümü',
+                    selectedCities: [],
                     activeCategory: 'Tümü',
                     customPlaces: [],
                     editedPlaces: {},

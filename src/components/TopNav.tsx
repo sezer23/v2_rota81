@@ -16,6 +16,7 @@ export function TopNav({
   const navItems: Array<{ id: ActiveWorkspaceView; label: string }> = [
     { id: 'city-selection', label: 'Şehir Seç' },
     { id: 'planner', label: 'Planlayıcı' },
+    { id: 'hotels', label: 'Oteller' },
     { id: 'turkey-atlas', label: '81 İl Kataloğu' },
     { id: 'report', label: 'Rapor & Çıktı' },
   ];

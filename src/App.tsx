@@ -27,6 +27,7 @@ import { fetchServerCatalog, saveCityCatalog } from './utils/catalogClient';
 import { TopNav } from './components/TopNav';
 import { CatalogPanel } from './components/CatalogPanel';
 import { PlannerCities } from './components/PlannerCities';
+import { HotelsView } from './components/HotelsView';
 import { ItineraryBoard, type SavedTemplate } from './components/ItineraryBoard';
 import { AiGuideModal } from './components/AiGuideModal';
 import { CustomPlaceModal } from './components/CustomPlaceModal';
@@ -38,7 +39,7 @@ import type { PersistedPlannerState } from './types/persistence';
 const STORAGE_KEY = 'rota81_planner_state_v1';
 const EXPORT_VERSION = 2;
 const VIEW_KEY = 'rota81_active_view_v1';
-const VALID_VIEWS = ['city-selection', 'planner', 'turkey-atlas', 'report'];
+const VALID_VIEWS = ['city-selection', 'planner', 'hotels', 'turkey-atlas', 'report'];
 
 type PersistedState = PersistedPlannerState;
 
@@ -184,6 +185,7 @@ export default function App() {
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [activeView, setActiveView] = useState<ActiveWorkspaceView>(loadInitialView);
   const [session, setSession] = useState<Session | null>(null);
+  const [isStaff, setIsStaff] = useState(!isCloudConfigured);
   const [authLoading, setAuthLoading] = useState(isCloudConfigured);
   const [cloudReady, setCloudReady] = useState(!isCloudConfigured);
   const [cloudLoadError, setCloudLoadError] = useState('');
@@ -213,6 +215,22 @@ export default function App() {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!supabase || !session) {
+      setIsStaff(!isCloudConfigured);
+      return;
+    }
+    let cancelled = false;
+    setIsStaff(false);
+    supabase.rpc('rota81_is_staff').then(({ data, error }) => {
+      if (cancelled) return;
+      setIsStaff(!error && Boolean(data));
+    }).catch(() => {
+      if (!cancelled) setIsStaff(false);
+    });
+    return () => { cancelled = true; };
+  }, [session?.user.id]);
 
   useEffect(() => {
     if (!supabase || !session) {
@@ -1345,6 +1363,19 @@ export default function App() {
               />
             </div>
           </div>
+        )}
+
+        {activeView === 'hotels' && (
+          <HotelsView
+            key={session?.user.id || 'local'}
+            userId={session?.user.id || 'local'}
+            userEmail={session?.user.email || ''}
+            userName={String(session?.user.user_metadata.full_name || '')}
+            userPhone={String(session?.user.user_metadata.phone || '')}
+            isStaff={isStaff}
+            tourTitle={state.tourTitle}
+            days={state.days}
+          />
         )}
 
         {activeView === 'turkey-atlas' && (

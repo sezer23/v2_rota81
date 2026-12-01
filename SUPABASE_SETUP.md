@@ -29,3 +29,11 @@ Aynı iki değişkeni Vercel’de **v2-rota81 → Settings → Environment Varia
 Eski rehber bilgilerini tuttuğunuz aynı tarayıcı ve aynı Vercel adresinden uygulamayı açın. Önce **Arşivle (.json)** ile yedek alın. İlk kez giriş yaparken **Hesap oluştur** seçeneğini kullanın; doğrulama e-postasındaki bağlantıdan sonra uygulamaya dönüp giriş yapın. İlk bulut kaydı, o tarayıcıdaki mevcut uygulama durumunu Supabase'e aktarır. Alt köşede bulut kaydı başarıyla göründüğünü doğrulamadan tarayıcı verilerini temizlemeyin.
 
 Diğer bilgisayar ve tarayıcılarda aynı hesapla giriş yapın. Değişiklikler otomatik olarak hesabınıza kaydedilir. Ek yedek için uygulamanın JSON dışa aktarma özelliğini kullanmaya devam edin.
+
+## 5. Otel kataloğu ve müsaitlik talepleri
+
+Supabase **SQL Editor** içinde `supabase/hotel-platform.sql` dosyasını çalıştırın. Bu işlem üye otel kataloğunu, personelin görebildiği sözleşme fiyatlarını, müsaitlik taleplerini ve personel yetki listesini oluşturur.
+
+Personel olarak kullanacağınız e-posta ile Rota81'de önce hesap açın. Ardından SQL Editor'de dosyanın sonundaki personel ekleme sorgusunda e-posta adresini kendi adresinizle değiştirip çalıştırın. Bu yetki olmadan hesap yalnızca yayımlanan otelleri ve kendi taleplerini görür.
+
+Otel fotoğraflarını proje içindeki `public/hotels/` klasörüne WebP/JPG dosyası olarak ekleyin. Otel kartındaki görsel yolu alanına `/hotels/dosya-adi.webp` yazın. Supabase'e görsel yüklenmez; veritabanında yalnızca bu yol saklanır. Yeni fotoğrafların sitede görünmesi için dosyaları GitHub'a gönderip Vercel dağıtımını bekleyin.

@@ -5,6 +5,8 @@ import { supabase } from '../utils/supabase';
 export function CloudAccess() {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -16,7 +18,11 @@ export function CloudAccess() {
     setMessage('');
     try {
       if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { data: { full_name: fullName.trim(), phone: phone.trim() } },
+        });
         if (error) throw error;
         if (!data.session) {
           setMessage('Hesabınız oluşturuldu. E-postanıza gelen doğrulama bağlantısına tıklayıp bu sayfaya geri dönün.');
@@ -38,12 +44,15 @@ export function CloudAccess() {
         <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
           <KeyRound className="h-6 w-6" />
         </div>
-        <h1 className="text-xl font-bold">Rota 81 bulut kaydı</h1>
+        <h1 className="text-xl font-bold">Rota81 üyelik girişi</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          Rehber bilgilerinize ve planlarınıza her cihazdan ulaşmak için hesabınızla giriş yapın.
-          İlk kullanımda hesap oluşturun.
+          Tur taslağınızı oluşturmak, otel müsaitliği istemek ve taleplerinizi takip etmek için giriş yapın.
         </p>
         <form onSubmit={submit} className="mt-6 space-y-4">
+          {mode === 'signup' && <>
+            <label className="block text-sm font-medium">Ad soyad<input autoComplete="name" required value={fullName} onChange={(event) => setFullName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100" /></label>
+            <label className="block text-sm font-medium">Telefon<input autoComplete="tel" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100" /></label>
+          </>}
           <label className="block text-sm font-medium">
             E-posta
             <input

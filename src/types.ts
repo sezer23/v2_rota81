@@ -138,7 +138,58 @@ export interface AiWizardResponse {
   elapsedMs?: number;
 }
 
-export type ActiveWorkspaceView = 'city-selection' | 'planner' | 'turkey-atlas' | 'report';
+export type ActiveWorkspaceView = 'city-selection' | 'planner' | 'hotels' | 'turkey-atlas' | 'report';
+
+export type HotelRoomRate = {
+  id: string;
+  roomType: string;
+  board: string;
+  price: number;
+  currency: 'TRY' | 'EUR' | 'USD';
+  pricingUnit: 'room-night' | 'person-night';
+  validFrom: string;
+  validTo: string;
+  allotment?: number;
+  releaseDate?: string;
+};
+
+export type HotelListing = {
+  id: string;
+  name: string;
+  city: string;
+  address: string;
+  phone: string;
+  website: string;
+  description: string;
+  imagePath: string;
+  published: boolean;
+  rates: HotelRoomRate[];
+  updatedAt: string;
+};
+
+export type HotelRequestStatus = 'pending' | 'available' | 'alternative' | 'unavailable';
+
+export type HotelAvailabilityRequest = {
+  id: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  hotelId: string;
+  hotelName: string;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  children: number;
+  roomSummary: string;
+  tourTitle: string;
+  routeSummary: string;
+  status: HotelRequestStatus;
+  customerNote: string;
+  staffNote: string;
+  createdAt: string;
+  updatedAt: string;
+};
 // DOSYA: src/types.ts
 
 export type LogisticsCategory = 'LOGISTICS_FLIGHT' | 'LOGISTICS_TRANSFER';

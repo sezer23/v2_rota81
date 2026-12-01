@@ -80,7 +80,9 @@ export function CatalogPanel({
 
   const scopedCities = useMemo(() => cityScope?.length ? new Set(cityScope) : null, [cityScope]);
   const scopedPlaces = useMemo(
-    () => scopedCities ? catalogPlaces.filter((place) => scopedCities.has(place.city)) : catalogPlaces,
+    () => catalogPlaces.filter((place) =>
+      !isAccommodationPlace(place.category, place.name) && (!scopedCities || scopedCities.has(place.city)),
+    ),
     [catalogPlaces, scopedCities],
   );
 

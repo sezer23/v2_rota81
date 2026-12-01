@@ -19,7 +19,6 @@ export type FixedCategoryTag =
   | '#çarşı'
   | '#restoran'
   | '#kafe'
-  | '#konaklama'
   | '#etkinlik';
 
 export interface CategoryMeta {
@@ -157,6 +156,8 @@ export type HotelListing = {
   id: string;
   name: string;
   city: string;
+  lat?: number | null;
+  lng?: number | null;
   address: string;
   phone: string;
   website: string;

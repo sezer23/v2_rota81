@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Building2, CalendarCheck, Camera, Check, CircleHelp, ImagePlus, MapPin, Plus, Search, Send, X } from 'lucide-react';
+import { Building2, CalendarCheck, Camera, Check, CircleHelp, ImagePlus, Loader2, MapPin, Plus, Search, Send, X } from 'lucide-react';
 import type { HotelAvailabilityRequest, HotelListing, HotelRequestStatus, HotelRoomRate, TourDay } from '../types';
 import { supabase } from '../utils/supabase';
+import { PROVINCE_BY_NAME } from '../data/turkeyCatalog';
+import { sanitizeCityName } from '../utils/geoAndTime';
 
 const HOTEL_CACHE = 'rota81_public_hotels_v1';
 const REQUEST_CACHE = 'rota81_hotel_requests_v1';
@@ -14,7 +16,7 @@ const statusLabels: Record<HotelRequestStatus, string> = {
 };
 
 type HotelRow = {
-  id: string; name: string; city: string; address: string; phone: string; website: string;
+  id: string; name: string; city: string; lat: number | null; lng: number | null; address: string; phone: string; website: string;
   description: string; image_path: string; published: boolean; updated_at: string;
 };
 type RateRow = Omit<HotelRoomRate, 'roomType' | 'validFrom' | 'validTo' | 'releaseDate' | 'pricingUnit'> & {
@@ -25,6 +27,30 @@ type RequestRow = Omit<HotelAvailabilityRequest, 'userId' | 'customerName' | 'cu
   room_plan: string[]; tour_title: string; route_summary: string[]; customer_note: string;
   staff_response: string; created_at: string; updated_at: string;
 };
+
+type NominatimHotelResult = {
+  display_name: string;
+  lat: string;
+  lon: string;
+  category?: string;
+  class?: string;
+  type?: string;
+  address?: {
+    province?: string; state?: string; city?: string; town?: string; county?: string;
+    city_district?: string; suburb?: string; neighbourhood?: string; road?: string; house_number?: string;
+  };
+};
+
+const HOTEL_PLACE_TYPES = new Set(['hotel', 'motel', 'guest_house', 'hostel', 'resort', 'apartment']);
+const isHotelPlace = (item: NominatimHotelResult) =>
+  ['tourism', 'accommodation'].includes(item.category || item.class || '') && HOTEL_PLACE_TYPES.has(item.type || '');
+
+function hotelCityFromResult(item: NominatimHotelResult) {
+  const address = item.address || {};
+  const candidate = address.province || address.state || address.city || address.town || address.county || '';
+  const knownProvince = Object.keys(PROVINCE_BY_NAME).find((name) => name.toLocaleLowerCase('tr-TR') === candidate.toLocaleLowerCase('tr-TR'));
+  return sanitizeCityName(knownProvince || candidate || item.display_name.split(',').at(-2)?.trim() || '');
+}
 
 interface HotelsViewProps {
   userId: string;
@@ -54,16 +80,42 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [placeSearchQuery, setPlaceSearchQuery] = useState('');
+  const [placeSuggestions, setPlaceSuggestions] = useState<NominatimHotelResult[]>([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [editing, setEditing] = useState<HotelListing | null>(null);
   const [requestHotel, setRequestHotel] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'hotels' | 'requests'>('hotels');
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<HotelListing>(() => ({
-    id: '', name: '', city: '', address: '', phone: '', website: '', description: '',
+    id: '', name: '', city: '', lat: null, lng: null, address: '', phone: '', website: '', description: '',
     imagePath: '', published: false, rates: [emptyRate()], updatedAt: new Date().toISOString(),
   }));
   const [requestForm, setRequestForm] = useState({ checkIn: '', checkOut: '', adults: 2, children: 0, roomSummary: '1 TWN', customerNote: '' });
+
+  useEffect(() => {
+    const search = placeSearchQuery.trim();
+    if (search.length < 2) {
+      setPlaceSuggestions([]);
+      setSearchingPlaces(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchingPlaces(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(search)}&countrycodes=tr&limit=12&addressdetails=1&accept-language=tr`);
+        const data = await response.json() as NominatimHotelResult[];
+        if (!cancelled) setPlaceSuggestions(Array.isArray(data) ? data.filter(isHotelPlace).slice(0, 8) : []);
+      } catch {
+        if (!cancelled) setPlaceSuggestions([]);
+      } finally {
+        if (!cancelled) setSearchingPlaces(false);
+      }
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [placeSearchQuery]);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +143,7 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
         const requestRows = (requestData || []) as unknown as RequestRow[];
         if (cancelled) return;
         setHotels(rows.map((row) => ({
-          id: row.id, name: row.name, city: row.city, address: row.address, phone: row.phone,
+          id: row.id, name: row.name, city: row.city, lat: row.lat, lng: row.lng, address: row.address, phone: row.phone,
           website: row.website, description: row.description, imagePath: row.image_path,
           published: row.published,
           updatedAt: row.updated_at,
@@ -126,16 +178,40 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
 
   function openEditor(hotel?: HotelListing) {
     setEditing(hotel ?? null);
+    setPlaceSearchQuery('');
+    setPlaceSuggestions([]);
     setForm(hotel ? { ...hotel, rates: hotel.rates.length ? hotel.rates.map((rate) => ({ ...rate })) : [emptyRate()] } : {
-      id: '', name: '', city: '', address: '', phone: '', website: '', description: '', imagePath: '',
+      id: '', name: '', city: '', lat: null, lng: null, address: '', phone: '', website: '', description: '', imagePath: '',
       published: false, rates: [emptyRate()], updatedAt: new Date().toISOString(),
     });
     setShowEditor(true);
   }
 
+  function selectPlaceSuggestion(item: NominatimHotelResult) {
+    const address = item.address || {};
+    const roadAddress = [address.neighbourhood || address.suburb, address.road, address.house_number].filter(Boolean).join(' ');
+    setForm((current) => ({
+      ...current,
+      name: item.display_name.split(',')[0].trim(),
+      city: hotelCityFromResult(item),
+      lat: Number.parseFloat(item.lat),
+      lng: Number.parseFloat(item.lon),
+      address: roadAddress || item.display_name,
+    }));
+    setPlaceSearchQuery('');
+    setPlaceSuggestions([]);
+    setError('');
+  }
+
   async function saveHotel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!isStaff || !form.name.trim() || !form.city.trim()) return;
+    if ((form.lat == null) !== (form.lng == null)
+      || (form.lat != null && (form.lat < -90 || form.lat > 90))
+      || (form.lng != null && (form.lng < -180 || form.lng > 180))) {
+      setError('Koordinatları kontrol edin. Enlem -90 ile 90, boylam -180 ile 180 arasında olmalı; ikisini birlikte girin.');
+      return;
+    }
     setSaving(true);
     setError('');
     const hotel: HotelListing = { ...form, name: form.name.trim(), city: form.city.trim(), updatedAt: new Date().toISOString() };
@@ -143,7 +219,7 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
       if (supabase) {
         const hotelId = hotel.id || crypto.randomUUID();
         const { error: hotelError } = await supabase.from('rota81_hotels').upsert({
-          id: hotelId, name: hotel.name, city: hotel.city, address: hotel.address, phone: hotel.phone,
+          id: hotelId, name: hotel.name, city: hotel.city, lat: hotel.lat, lng: hotel.lng, address: hotel.address, phone: hotel.phone,
           website: hotel.website, description: hotel.description, image_path: hotel.imagePath,
           published: hotel.published, updated_at: hotel.updatedAt,
         });
@@ -257,6 +333,7 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
                 <div><p className="text-xs font-medium text-amber-800">{hotel.city}</p><h2 className="mt-1 font-display text-lg font-bold">{hotel.name}</h2></div>
                 {hotel.description && <p className="text-sm leading-5 text-slate-600">{hotel.description}</p>}
                 {hotel.address && <p className="text-xs text-slate-500"><MapPin className="mr-1 inline size-3.5" />{hotel.address}</p>}
+                {hotel.lat != null && hotel.lng != null && <a className="block text-xs font-medium text-amber-800 hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${hotel.lat},${hotel.lng}`} target="_blank" rel="noreferrer">Haritada görüntüle</a>}
                 {isStaff && hotel.rates.length > 0 && <div className="rounded-lg bg-stone-50 p-2.5 text-xs text-slate-700"><p className="mb-1 font-semibold">Sözleşme fiyatları · personel görünümü</p>{hotel.rates.map((rate) => <p key={rate.id}>{rate.roomType} · {rate.board}: {money.format(rate.price)} {rate.currency} / {rate.pricingUnit === 'room-night' ? 'oda/gece' : 'kişi/gece'} · {rate.validFrom} – {rate.validTo}{rate.allotment !== undefined ? ` · Kontenjan ${rate.allotment}` : ''}</p>)}</div>}
                 {hotel.phone && <a href={`tel:${hotel.phone}`} className="block text-xs text-slate-600">{hotel.phone}</a>}
                 <div className="flex flex-wrap gap-2">
@@ -280,7 +357,19 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
 
       {showEditor && isStaff && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowEditor(false); }}><form onSubmit={(event) => void saveHotel(event)} className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
         <header className="flex items-center justify-between"><h2 className="font-display text-lg font-bold">{editing ? 'Otel Bilgilerini Düzenle' : 'Otel Ekle'}</h2><button type="button" onClick={() => setShowEditor(false)} aria-label="Kapat"><X className="size-5" /></button></header>
+        <div className="relative z-10 space-y-1.5">
+          <label className="block text-xs font-medium text-slate-600">Haritadan otel ara <span className="font-normal">(otel önerileri ve otomatik koordinat)</span></label>
+          <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-slate-400" /><input value={placeSearchQuery} onChange={(event) => setPlaceSearchQuery(event.target.value)} placeholder="Örn: Novotel İstanbul Zeytinburnu" className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm focus:border-amber-600 focus:outline-none" />{searchingPlaces && <Loader2 className="absolute right-3 top-2.5 size-4 animate-spin text-amber-700" />}</div>
+          {placeSearchQuery.trim().length >= 2 && !searchingPlaces && placeSuggestions.length === 0 && <p className="text-xs text-slate-500">Otel sonucu bulunamadı. Adı ve koordinatları elle girebilirsiniz.</p>}
+          {placeSuggestions.length > 0 && <div className="absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">{placeSuggestions.map((item, index) => <button key={`${item.lat}-${item.lon}-${index}`} type="button" onClick={() => selectPlaceSuggestion(item)} className="flex w-full items-start gap-2 border-b border-slate-100 px-3 py-2.5 text-left last:border-0 hover:bg-amber-50"><MapPin className="mt-0.5 size-4 shrink-0 text-amber-700" /><span className="min-w-0"><span className="block truncate text-sm font-semibold text-slate-900">{item.display_name.split(',')[0]}</span><span className="block truncate text-xs text-slate-500">{item.display_name}</span></span><span className="ml-auto shrink-0 text-xs font-medium text-amber-800">{hotelCityFromResult(item)}</span></button>)}</div>}
+          <p className="text-[11px] text-slate-500">Listede yalnızca harita verisinde otel/konaklama olarak işaretlenmiş yerler gösterilir.</p>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Otel adı" value={form.name} required onChange={(name) => setForm((prev) => ({ ...prev, name }))} /><Field label="Şehir" value={form.city} required onChange={(city) => setForm((prev) => ({ ...prev, city }))} /><Field label="Adres" value={form.address} onChange={(address) => setForm((prev) => ({ ...prev, address }))} /><Field label="Telefon" value={form.phone} onChange={(phone) => setForm((prev) => ({ ...prev, phone }))} /><Field label="Web sitesi" value={form.website} onChange={(website) => setForm((prev) => ({ ...prev, website }))} /><Field label="Fotoğraf yolu" value={form.imagePath} placeholder="/hotels/otel-adi.webp" onChange={(imagePath) => setForm((prev) => ({ ...prev, imagePath }))} /></div>
+        <div className="grid gap-3 rounded-lg border border-amber-200 bg-amber-50/50 p-3 sm:grid-cols-2">
+          <label className="block text-xs text-slate-600">Enlem (Lat)<input type="number" step="any" value={form.lat ?? ''} onChange={(event) => setForm((prev) => ({ ...prev, lat: event.target.value === '' ? null : Number(event.target.value) }))} placeholder="Haritadan seçin veya elle girin" className="mt-1 w-full rounded-md border border-slate-200 bg-white p-2 text-sm" /></label>
+          <label className="block text-xs text-slate-600">Boylam (Lng)<input type="number" step="any" value={form.lng ?? ''} onChange={(event) => setForm((prev) => ({ ...prev, lng: event.target.value === '' ? null : Number(event.target.value) }))} placeholder="Haritadan seçin veya elle girin" className="mt-1 w-full rounded-md border border-slate-200 bg-white p-2 text-sm" /></label>
+          <p className="text-[11px] text-slate-500 sm:col-span-2">Arama sonucunu seçince koordinatlar otomatik dolar. İstersen iki değeri de elle düzenleyebilirsin.</p>
+        </div>
         <p className="text-xs text-slate-500"><Camera className="mr-1 inline size-3.5" />Fotoğrafı `public/hotels` klasörüne ekleyin ve yolunu yazın. Görsel Supabase’e yüklenmez.</p>
         <label className="block text-sm font-medium">Kısa açıklama<textarea rows={2} value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} className="mt-1 w-full rounded-md border border-slate-200 p-2 text-sm" /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.published} onChange={(event) => setForm((prev) => ({ ...prev, published: event.target.checked }))} className="accent-amber-700" />Üyelerin otel kataloğunda yayımla</label>

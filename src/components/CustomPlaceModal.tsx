@@ -32,9 +32,8 @@ interface NominatimItem {
   };
 }
 
-// Otel, restoran, kafe ve etkinlik kategorilerinde ek bilgi alanları açılır
-const DETAIL_CATEGORY_RE = /konaklama|otel|restoran|kafe|cafe|etkinlik/i;
-const HOTEL_CATEGORY_RE = /konaklama|otel/i;
+// Restoran, kafe ve etkinlik kategorilerinde ek bilgi alanları açılır.
+const DETAIL_CATEGORY_RE = /restoran|kafe|cafe|etkinlik/i;
 
 function detectProvinceFromNominatim(item: NominatimItem): string {
   const a = item.address || {};
@@ -63,7 +62,6 @@ export function CustomPlaceModal({
   onClose,
   onSavePlace,
 }: CustomPlaceModalProps) {
-  const [mode, setMode] = useState<'durak' | 'otel'>('durak');
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState<NominatimItem[]>([]);
   const [searching, setSearching] = useState(false);
@@ -79,7 +77,7 @@ export function CustomPlaceModal({
   const [aiFilling, setAiFilling] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Ek bilgiler (otel / restoran / kafe / etkinlik)
+// Ek bilgiler (restoran / kafe / etkinlik)
   const [district, setDistrict] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
@@ -89,13 +87,11 @@ export function CustomPlaceModal({
 
   const debounceRef = useRef<number | null>(null);
 
-  const showDetails = mode === 'otel' || DETAIL_CATEGORY_RE.test(category);
-  const isHotelLike = mode === 'otel' || HOTEL_CATEGORY_RE.test(category);
-  const priceUnit = isHotelLike ? 'gecelik' : 'kişi başı';
+  const showDetails = DETAIL_CATEGORY_RE.test(category);
+  const priceUnit = 'kişi başı';
 
   useEffect(() => {
     if (open) {
-      setMode('durak');
       setSearchQuery('');
       setSuggestions([]);
       setName('');
@@ -181,7 +177,7 @@ export function CustomPlaceModal({
       const data = await res.json();
       if (res.ok) {
         if (data.duration) setDuration(Number(data.duration) || 60);
-        if (data.tag && mode === 'durak') setCategory(normalizeTag(data.tag) || '#tarih');
+        if (data.tag) setCategory(normalizeTag(data.tag) || '#tarih');
         if (data.local_tip || data.intro) {
           setTip(data.local_tip || data.intro);
         }
@@ -196,7 +192,7 @@ export function CustomPlaceModal({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
-      setFormError('Lütfen mekan veya konaklama tesisinin adını girin.');
+      setFormError('Lütfen mekanın adını girin.');
       return;
     }
 
@@ -208,7 +204,7 @@ export function CustomPlaceModal({
       return;
     }
 
-    // Ek bilgiler (yalnızca otel / restoran / kafe / etkinlik)
+    // Ek bilgiler (restoran / kafe / etkinlik)
     const extra: Partial<Place> = {};
     if (showDetails) {
       if (district.trim()) extra.district = district.trim();
@@ -235,17 +231,16 @@ export function CustomPlaceModal({
 
     const cleanCity = sanitizeCityName(city);
 
-    // Kesin Atama: Mod 'otel' ise kategori kesinlikle '#konaklama' olarak atanır.
-    const finalCategory: FixedCategoryTag = mode === 'otel' ? '#konaklama' : (normalizeTag(category) as FixedCategoryTag) || '#tarih';
+    const finalCategory: FixedCategoryTag = (normalizeTag(category) as FixedCategoryTag) || '#tarih';
 
     const newPlace: Place = {
-      id: `${mode === 'otel' ? 'hotel' : 'custom'}-${Date.now()}`,
+      id: `custom-${Date.now()}`,
       city: cleanCity,
       region: PROVINCE_BY_NAME[cleanCity]?.region,
       category: finalCategory,
       name: name.trim(),
-      duration: mode === 'otel' ? 0 : Math.max(5, Number(duration) || 60),
-      tip: tip.trim() || (mode === 'otel' ? 'Konaklama tesisi' : ''),
+      duration: Math.max(5, Number(duration) || 60),
+      tip: tip.trim(),
       lat: parsedLat,
       lng: parsedLng,
       isCustom: true,
@@ -264,7 +259,7 @@ export function CustomPlaceModal({
       <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
           <h3 className="font-display text-base font-bold text-slate-900">
-            Haritadan Durak veya Konaklama Ekle
+            Haritadan Durak Ekle
           </h3>
           <button
             type="button"
@@ -276,38 +271,6 @@ export function CustomPlaceModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          {/* Mode Switch */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-stone-100 rounded-lg">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('durak');
-                if (category === '#konaklama') setCategory('#tarih');
-              }}
-              className={`py-1.5 font-semibold rounded-md transition-colors ${
-                mode === 'durak'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Gezi Durağı / Restoran
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('otel');
-                setCategory('#konaklama');
-              }}
-              className={`py-1.5 font-semibold rounded-md transition-colors ${
-                mode === 'otel'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Konaklama (Otel)
-            </button>
-          </div>
-
           {/* Live Nominatim Search */}
           <div className="relative space-y-1.5">
             <label className="block font-semibold text-slate-700">
@@ -319,11 +282,7 @@ export function CustomPlaceModal({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder={
-                  mode === 'otel'
-                    ? 'Örn: Museum Hotel Ürgüp, Mardius Tarihi Konak...'
-                    : 'Örn: İmam Çağdaş, Mor Gabriel, Pokut Yaylası...'
-                }
+                placeholder="Örn: İmam Çağdaş, Mor Gabriel, Pokut Yaylası..."
                 className="w-full pl-8 pr-8 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
               />
               {searching && (
@@ -402,7 +361,7 @@ export function CustomPlaceModal({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="font-semibold text-slate-700">Mekan / Tesis Adı</label>
-              {mode === 'durak' && name.trim().length > 2 && (
+              {name.trim().length > 2 && (
                 <button
                   type="button"
                   disabled={aiFilling}
@@ -425,7 +384,7 @@ export function CustomPlaceModal({
                 setName(e.target.value);
                 setFormError(null);
               }}
-              placeholder={mode === 'otel' ? 'Otel adını yazın...' : 'Mekan adını yazın...'}
+              placeholder="Mekan adını yazın..."
               className="w-full px-3 py-2 border border-slate-300 rounded-lg font-medium focus:outline-none focus:border-amber-600"
             />
           </div>
@@ -446,46 +405,42 @@ export function CustomPlaceModal({
               />
             </div>
 
-            {mode === 'durak' && (
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Ziyaret Süresi (dk)
-                </label>
-                <input
-                  type="number"
-                  min={10}
-                  step={5}
-                  value={duration}
-                  onChange={(e) => setDuration(parseInt(e.target.value, 10) || 60)}
-                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-none focus:border-amber-600"
-                />
-              </div>
-            )}
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Ziyaret Süresi (dk)
+              </label>
+              <input
+                type="number"
+                min={10}
+                step={5}
+                value={duration}
+                onChange={(e) => setDuration(parseInt(e.target.value, 10) || 60)}
+                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-none focus:border-amber-600"
+              />
+            </div>
           </div>
 
           {/* Category */}
-          {mode === 'durak' && (
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Kategori</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600 bg-white"
-              >
-                {CATEGORY_DEFINITIONS.filter((c) => c.tag !== '#konaklama').map((c) => (
-                  <option key={c.tag} value={c.tag}>
-                    {c.label} ({c.tag})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Kategori</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-2.5 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600 bg-white"
+            >
+              {CATEGORY_DEFINITIONS.map((c) => (
+                <option key={c.tag} value={c.tag}>
+                  {c.label} ({c.tag})
+                </option>
+              ))}
+            </select>
+          </div>
 
-          {/* Ek Bilgiler: Otel / Restoran / Kafe / Etkinlik */}
+          {/* Ek Bilgiler: Restoran / Kafe / Etkinlik */}
           {showDetails && (
             <div className="space-y-2.5 p-3 bg-stone-50 border border-slate-200 rounded-lg">
               <div className="font-semibold text-slate-800">
-                {isHotelLike ? 'Konaklama Bilgileri' : 'İşletme / Etkinlik Bilgileri'}
+                İşletme / Etkinlik Bilgileri
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -584,7 +539,7 @@ export function CustomPlaceModal({
               value={tip}
               onChange={(e) => setTip(e.target.value)}
               rows={2}
-              placeholder={mode === 'otel' ? 'Giriş-çıkış saatleri, oda özellikleri...' : 'Ziyaret saati, giriş veya lezzet tavsiyesi...'}
+              placeholder="Ziyaret saati, giriş veya lezzet tavsiyesi..."
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
             />
           </div>

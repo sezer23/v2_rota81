@@ -34,6 +34,8 @@ Diğer bilgisayar ve tarayıcılarda aynı hesapla giriş yapın. Değişiklikle
 
 Supabase **SQL Editor** içinde `supabase/hotel-platform.sql` dosyasını çalıştırın. Bu işlem üye otel kataloğunu, personelin görebildiği sözleşme fiyatlarını, müsaitlik taleplerini ve personel yetki listesini oluşturur.
 
+Otel koordinat alanları eklendiyse, bu dosyayı mevcut tabloları silmeden yeniden çalıştırabilirsiniz; eksik `lat` ve `lng` sütunları eklenir.
+
 Personel olarak kullanacağınız e-posta ile Rota81'de önce hesap açın. Ardından SQL Editor'de dosyanın sonundaki personel ekleme sorgusunda e-posta adresini kendi adresinizle değiştirip çalıştırın. Bu yetki olmadan hesap yalnızca yayımlanan otelleri ve kendi taleplerini görür.
 
 Otel fotoğraflarını proje içindeki `public/hotels/` klasörüne WebP/JPG dosyası olarak ekleyin. Otel kartındaki görsel yolu alanına `/hotels/dosya-adi.webp` yazın. Supabase'e görsel yüklenmez; veritabanında yalnızca bu yol saklanır. Yeni fotoğrafların sitede görünmesi için dosyaları GitHub'a gönderip Vercel dağıtımını bekleyin.

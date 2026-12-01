@@ -85,13 +85,6 @@ export const CATEGORY_DEFINITIONS: CategoryMeta[] = [
     description: 'Tekne turları, balon seyri, çömlek atölyeleri ve termal deneyimler',
     defaultDuration: 90,
   },
-  {
-    tag: '#konaklama',
-    label: 'Konaklama Tesisleri',
-    shortLabel: 'Konaklama',
-    description: 'Butik taş oteller, termal tesisler ve şehir otelleri',
-    defaultDuration: 0,
-  },
 ];
 
 export const FIXED_TAGS: FixedCategoryTag[] = CATEGORY_DEFINITIONS.map((c) => c.tag);
@@ -134,9 +127,9 @@ export function normalizeTag(tag?: string): string {
   if (!t) return '';
   if (!t.startsWith('#')) t = '#' + t;
   if ((FIXED_TAGS as string[]).includes(t)) return t;
+  if (/(otel|konaklama|pansiyon|resort|hotel)/i.test(t)) return '#tarih';
 
   const rules: Array<[string[], FixedCategoryTag]> = [
-    [['otel', 'konaklama', 'pansiyon', 'resort', 'hotel'], '#konaklama'],
     [['saray', 'köşk', 'kasır'], '#saray'],
     [['müze', 'galeri'], '#müze'],
     [['cami', 'türbe', 'kilise', 'manastır', 'sinagog', 'tapınak', 'dini', 'inanç', 'medrese', 'külliye'], '#inanç'],

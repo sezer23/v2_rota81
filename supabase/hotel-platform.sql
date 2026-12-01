@@ -35,6 +35,10 @@ create table if not exists public.rota81_hotels (
   updated_at timestamptz not null default now()
 );
 
+alter table public.rota81_hotels
+  add column if not exists lat double precision,
+  add column if not exists lng double precision;
+
 create table if not exists public.rota81_hotel_contract_rates (
   id uuid primary key default gen_random_uuid(),
   hotel_id uuid not null references public.rota81_hotels (id) on delete cascade,

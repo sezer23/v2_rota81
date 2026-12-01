@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Building2, CalendarCheck, Camera, Check, CircleHelp, ImagePlus, Loader2, MapPin, Plus, Search, Send, X } from 'lucide-react';
 import type { HotelAvailabilityRequest, HotelListing, HotelRequestStatus, HotelRoomRate, TourDay } from '../types';
 import { supabase } from '../utils/supabase';
+import { HotelPartnerPanel } from './HotelPartnerPanel';
 import { PROVINCE_BY_NAME } from '../data/turkeyCatalog';
 import { sanitizeCityName } from '../utils/geoAndTime';
 
@@ -86,7 +87,8 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
   const [showEditor, setShowEditor] = useState(false);
   const [editing, setEditing] = useState<HotelListing | null>(null);
   const [requestHotel, setRequestHotel] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'hotels' | 'requests'>('hotels');
+  const [activeTab, setActiveTab] = useState<'hotels' | 'requests' | 'partners'>('hotels');
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<HotelListing>(() => ({
     id: '', name: '', city: '', lat: null, lng: null, address: '', phone: '', website: '', description: '',
@@ -169,7 +171,7 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
     }
     void load();
     return () => { cancelled = true; };
-  }, [isStaff]);
+  }, [isStaff, catalogRevision]);
 
   const filteredHotels = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('tr-TR');
@@ -317,10 +319,16 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
       <nav className="flex gap-2 border-b border-slate-200" aria-label="Otel bölümleri">
         <button type="button" onClick={() => setActiveTab('hotels')} className={`border-b-2 px-3 py-2 text-sm font-medium ${activeTab === 'hotels' ? 'border-amber-600 text-slate-900' : 'border-transparent text-slate-600'}`}><Building2 className="mr-1 inline size-4" /> Otel Kataloğu</button>
         <button type="button" onClick={() => setActiveTab('requests')} className={`border-b-2 px-3 py-2 text-sm font-medium ${activeTab === 'requests' ? 'border-amber-600 text-slate-900' : 'border-transparent text-slate-600'}`}><CalendarCheck className="mr-1 inline size-4" /> {isStaff ? 'Müsaitlik Talepleri' : 'Taleplerim'} <span className="ml-1 rounded-full bg-stone-100 px-1.5 py-0.5 text-xs">{requests.length}</span></button>
+        {supabase && <button type="button" onClick={() => setActiveTab('partners')} className={`border-b-2 px-3 py-2 text-sm font-medium ${activeTab === 'partners' ? 'border-amber-600 text-slate-900' : 'border-transparent text-slate-600'}`}>{isStaff ? 'Otel Başvuruları' : 'Otel Hesabım'}</button>}
       </nav>
 
+      {supabase && activeTab === 'partners' && (
+        <HotelPartnerPanel key={`${userId}-${isStaff}`} userId={userId} userEmail={userEmail} isStaff={isStaff}
+          hotels={hotels} onReview={() => setCatalogRevision((value) => value + 1)} />
+      )}
+
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-      {loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Otel bilgileri yükleniyor…</p> : activeTab === 'hotels' ? (
+      {activeTab === 'partners' ? null : loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Otel bilgileri yükleniyor…</p> : activeTab === 'hotels' ? (
         <>
           <label className="relative block max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Otel veya şehir ara" className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm" /></label>
           {filteredHotels.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{filteredHotels.map((hotel) => (

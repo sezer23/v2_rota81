@@ -19,7 +19,8 @@ export type FixedCategoryTag =
   | '#çarşı'
   | '#restoran'
   | '#kafe'
-  | '#etkinlik';
+  | '#etkinlik'
+  | '#konaklama';
 
 export interface CategoryMeta {
   tag: FixedCategoryTag;
@@ -137,7 +138,7 @@ export interface AiWizardResponse {
   elapsedMs?: number;
 }
 
-export type ActiveWorkspaceView = 'city-selection' | 'planner' | 'hotels' | 'turkey-atlas' | 'report';
+export type ActiveWorkspaceView = 'city-selection' | 'planner' | 'hotels' | 'agency' | 'turkey-atlas' | 'report';
 
 export type HotelRoomRate = {
   id: string;
@@ -184,7 +185,7 @@ export type HotelAvailabilityRequest = {
   children: number;
   roomSummary: string;
   tourTitle: string;
-  routeSummary: string;
+  routeSummary: string[];
   status: HotelRequestStatus;
   customerNote: string;
   staffNote: string;

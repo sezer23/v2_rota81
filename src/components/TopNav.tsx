@@ -6,17 +6,20 @@ interface TopNavProps {
   activeView: ActiveWorkspaceView;
   onChangeView: (view: ActiveWorkspaceView) => void;
   onOpenCustomPlace: () => void;
+  showAgency: boolean;
 }
 
 export function TopNav({
   activeView,
   onChangeView,
   onOpenCustomPlace,
+  showAgency,
 }: TopNavProps) {
   const navItems: Array<{ id: ActiveWorkspaceView; label: string }> = [
     { id: 'city-selection', label: 'Şehir Seç' },
     { id: 'planner', label: 'Planlayıcı' },
     { id: 'hotels', label: 'Oteller' },
+    ...(showAgency ? [{ id: 'agency' as const, label: 'Acente Profili' }] : []),
     { id: 'turkey-atlas', label: '81 İl Kataloğu' },
     { id: 'report', label: 'Rapor & Çıktı' },
   ];

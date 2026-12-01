@@ -28,6 +28,7 @@ import { TopNav } from './components/TopNav';
 import { CatalogPanel } from './components/CatalogPanel';
 import { PlannerCities } from './components/PlannerCities';
 import { HotelsView } from './components/HotelsView';
+import { AgencyProfile } from './components/AgencyProfile';
 import { ItineraryBoard, type SavedTemplate } from './components/ItineraryBoard';
 import { AiGuideModal } from './components/AiGuideModal';
 import { CustomPlaceModal } from './components/CustomPlaceModal';
@@ -39,7 +40,7 @@ import type { PersistedPlannerState } from './types/persistence';
 const STORAGE_KEY = 'rota81_planner_state_v1';
 const EXPORT_VERSION = 2;
 const VIEW_KEY = 'rota81_active_view_v1';
-const VALID_VIEWS = ['city-selection', 'planner', 'hotels', 'turkey-atlas', 'report'];
+const VALID_VIEWS = ['city-selection', 'planner', 'hotels', 'agency', 'turkey-atlas', 'report'];
 
 type PersistedState = PersistedPlannerState;
 
@@ -73,9 +74,9 @@ function overlayCities(
 }
 
 /** Tüm çalışma durumunu tarayıcıya yazar. Başarısız olursa false döner. */
-function saveStateToStorage(value: PersistedState): boolean {
+function saveStateToStorage(value: PersistedState, key = STORAGE_KEY): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;
@@ -85,7 +86,7 @@ function saveStateToStorage(value: PersistedState): boolean {
 function loadInitialView(): ActiveWorkspaceView {
   try {
     const v = localStorage.getItem(VIEW_KEY);
-    if (v && VALID_VIEWS.includes(v)) return v as ActiveWorkspaceView;
+    if (v && VALID_VIEWS.includes(v) && (v !== 'agency' || isCloudConfigured)) return v as ActiveWorkspaceView;
   } catch {
     // ignore
   }
@@ -98,9 +99,9 @@ function readSelectedCities(value: unknown): string[] {
     : [];
 }
 
-function loadInitialState(): PersistedState {
+function loadInitialState(key: string | null = STORAGE_KEY): PersistedState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = key ? localStorage.getItem(key) : null;
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
       return {
@@ -179,15 +180,19 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 export default function App() {
-  const [state, setState] = useState<PersistedState>(loadInitialState);
+  const [state, setState] = useState<PersistedState>(() => loadInitialState(isCloudConfigured ? null : STORAGE_KEY));
   const stateRef = useRef(state);
   const saveErrorShownRef = useRef(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [activeView, setActiveView] = useState<ActiveWorkspaceView>(loadInitialView);
   const [session, setSession] = useState<Session | null>(null);
-  const [isStaff, setIsStaff] = useState(!isCloudConfigured);
+  const accountId = session?.user.id;
+  const plannerStorageKey = accountId ? `${STORAGE_KEY}:${accountId}` : STORAGE_KEY;
+  const [staffAccountId, setStaffAccountId] = useState<string | null>(null);
+  const isStaff = !isCloudConfigured || Boolean(accountId && staffAccountId === accountId);
   const [authLoading, setAuthLoading] = useState(isCloudConfigured);
-  const [cloudReady, setCloudReady] = useState(!isCloudConfigured);
+  const [loadedAccountId, setLoadedAccountId] = useState<string | null>(null);
+  const cloudReady = !isCloudConfigured || Boolean(accountId && loadedAccountId === accountId);
   const [cloudLoadError, setCloudLoadError] = useState('');
   const [cloudSaveStatus, setCloudSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [cloudLoadAttempt, setCloudLoadAttempt] = useState(0);
@@ -208,7 +213,7 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setCloudLoadError('');
-      if (!nextSession) setCloudReady(false);
+      if (!nextSession) setLoadedAccountId(null);
     });
     return () => {
       mounted = false;
@@ -217,30 +222,30 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!supabase || !session) {
-      setIsStaff(!isCloudConfigured);
+    if (!supabase || !accountId) {
+      setStaffAccountId(null);
       return;
     }
     let cancelled = false;
-    setIsStaff(false);
+    setStaffAccountId(null);
     supabase.rpc('rota81_is_staff').then(({ data, error }) => {
       if (cancelled) return;
-      setIsStaff(!error && Boolean(data));
-    }).catch(() => {
-      if (!cancelled) setIsStaff(false);
+      setStaffAccountId(!error && data ? accountId : null);
+    }, () => {
+      if (!cancelled) setStaffAccountId(null);
     });
     return () => { cancelled = true; };
-  }, [session?.user.id]);
+  }, [accountId]);
 
   useEffect(() => {
-    if (!supabase || !session) {
-      setCloudReady(false);
+    if (!supabase || !accountId) {
+      setLoadedAccountId(null);
       return;
     }
     let cancelled = false;
-    setCloudReady(false);
+    setLoadedAccountId(null);
     setCloudLoadError('');
-    loadPlannerState(session.user.id).then(async (remoteState) => {
+    loadPlannerState(accountId).then(async (remoteState) => {
       if (cancelled) return;
       if (remoteState) {
         const normalized: PersistedState = {
@@ -249,23 +254,23 @@ export default function App() {
           selectedCities: readSelectedCities(remoteState.selectedCities),
         };
         setState(normalized);
-        saveStateToStorage(normalized);
       } else {
-        // First login: migrate this browser's existing planner data to the cloud.
-        await savePlannerState(session.user.id, { ...stateRef.current, dirtyCities: [] });
+        const initialState = { ...loadInitialState(plannerStorageKey), dirtyCities: [] };
+        await savePlannerState(accountId, initialState);
+        if (!cancelled) setState(initialState);
       }
       if (!cancelled) {
         setCloudSaveStatus('saved');
-        setCloudReady(true);
+        setLoadedAccountId(accountId);
       }
     }).catch((error: unknown) => {
       if (!cancelled) {
         setCloudLoadError(error instanceof Error ? error.message : 'Bulut kaydı yüklenemedi.');
-        setCloudReady(false);
+        setLoadedAccountId(null);
       }
     });
     return () => { cancelled = true; };
-  }, [session?.user.id, cloudLoadAttempt]);
+  }, [accountId, cloudLoadAttempt, plannerStorageKey]);
 
   // Modals & transient UI states
   const [guideTarget, setGuideTarget] = useState<{ placeName: string; city: string } | null>(
@@ -299,7 +304,8 @@ export default function App() {
   const cloudErrorShownRef = useRef(false);
   useEffect(() => {
     stateRef.current = state;
-    const ok = saveStateToStorage(state);
+    if (!cloudReady) return;
+    const ok = saveStateToStorage(state, plannerStorageKey);
     if (ok) {
       saveErrorShownRef.current = false;
       setLastSavedAt(new Date());
@@ -308,18 +314,21 @@ export default function App() {
       showToast('Otomatik kayıt yapılamadı. Lütfen "Arşivle (.json)" ile yedek alın.');
     }
 
-    if (!supabase || !session || !cloudReady) return;
+    if (!supabase || !accountId) return;
+    let cancelled = false;
     const snapshot: PersistedState = { ...state, dirtyCities: [] };
     const timer = window.setTimeout(async () => {
       setCloudSaveStatus('saving');
       try {
-        await savePlannerState(session.user.id, snapshot);
+        await savePlannerState(accountId, snapshot);
+        if (cancelled) return;
         setCloudSaveStatus('saved');
         cloudErrorShownRef.current = false;
         if (state.dirtyCities.length > 0) {
           setState((prev) => prev.dirtyCities.length ? { ...prev, dirtyCities: [] } : prev);
         }
       } catch (error) {
+        if (cancelled) return;
         setCloudSaveStatus('error');
         if (!cloudErrorShownRef.current) {
           cloudErrorShownRef.current = true;
@@ -329,12 +338,16 @@ export default function App() {
         }
       }
     }, 700);
-    return () => window.clearTimeout(timer);
-  }, [state, session?.user.id, cloudReady]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [state, accountId, cloudReady, plannerStorageKey]);
   // Sekme kapanırken / arka plana giderken son durumu garantiye al
   useEffect(() => {
+    if (!cloudReady) return;
     const flush = () => {
-      saveStateToStorage(stateRef.current);
+      saveStateToStorage(stateRef.current, plannerStorageKey);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
@@ -345,7 +358,7 @@ export default function App() {
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [cloudReady, plannerStorageKey]);
 
   // Tarayıcıdan verinin kendiliğinden silinmemesini iste
   useEffect(() => {
@@ -1119,6 +1132,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-stone-50 text-slate-900">
       <TopNav
         activeView={activeView}
+        showAgency={Boolean(accountId)}
         onChangeView={setActiveView}
         onOpenCustomPlace={() => setCustomModalOpen(true)}
       />
@@ -1255,7 +1269,7 @@ export default function App() {
                   setState((prev) => ({ ...prev, days: [], activeDayId: null }))
                 }
                 onResetToFactory={() => {
-                  localStorage.removeItem(STORAGE_KEY);
+                  localStorage.removeItem(plannerStorageKey);
                   setState((prev) => ({
                     savedTemplates: prev.savedTemplates,
                     dirtyCities: [],
@@ -1376,6 +1390,10 @@ export default function App() {
             tourTitle={state.tourTitle}
             days={state.days}
           />
+        )}
+
+        {activeView === 'agency' && accountId && (
+          <AgencyProfile key={accountId} userId={accountId} onOpenPlanner={() => setActiveView('planner')} />
         )}
 
         {activeView === 'turkey-atlas' && (

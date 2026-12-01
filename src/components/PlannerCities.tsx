@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Compass, Search, X } from 'lucide-react';
 import type { Place, TourDay } from '../types';
 import { cityKey } from '../utils/cityRoute';
@@ -15,15 +15,23 @@ interface PlannerCitiesProps {
 }
 
 export function PlannerCities({ cities, selected, onChange, onContinue, days, catalogPlaces }: PlannerCitiesProps) {
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [routeOpen, setRouteOpen] = useState(false);
   const visibleCities = useMemo(() => {
     const search = cityKey(query.trim());
-    return cities.filter((city) => cityKey(city).includes(search)).sort((a, b) => a.localeCompare(b, 'tr'));
+    if (!search) return null;
+    return cities.filter((city) => cityKey(city).startsWith(search)).sort((a, b) => a.localeCompare(b, 'tr'));
   }, [cities, query]);
 
   function toggleCity(city: string) {
     onChange(selected.includes(city) ? selected.filter((name) => name !== city) : [...selected, city]);
+  }
+
+  function chooseSearchResult(city: string) {
+    toggleCity(city);
+    setQuery('');
+    searchInput.current?.focus();
   }
 
   return (
@@ -61,30 +69,42 @@ export function PlannerCities({ cities, selected, onChange, onContinue, days, ca
           </div>
         )}
         <ProvinceMap selected={selected} onToggle={toggleCity} />
-        <label className="relative block sm:max-w-xs">
-          <Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
-          <input
-            type="search"
-            aria-label="Şehir ara"
-            placeholder="Şehir ara"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="w-full rounded-md border border-slate-200 bg-stone-50 py-2 pl-8 pr-2 text-sm"
-          />
-        </label>
-        <div className="grid max-h-[48vh] grid-cols-2 gap-1 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
-          {visibleCities.map((city) => (
-            <label key={city} className="flex items-center gap-2 rounded px-2 py-2 text-sm text-slate-700 hover:bg-stone-50">
-              <input
-                type="checkbox"
-                checked={selected.includes(city)}
-                onChange={() => toggleCity(city)}
-                className="accent-amber-700"
-              />
-              {city}
-            </label>
-          ))}
-          {!visibleCities.length && <p className="text-xs text-slate-500">Şehir bulunamadı.</p>}
+        <div className="space-y-1 sm:max-w-xs">
+          <label className="relative block">
+            <Search aria-hidden="true" className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label="Şehir ara"
+              placeholder="Şehir ara"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setQuery('');
+                if (event.key === 'Enter' && visibleCities?.length) {
+                  event.preventDefault();
+                  chooseSearchResult(visibleCities[0]);
+                }
+              }}
+              className="w-full rounded-md border border-slate-200 bg-stone-50 py-2 pl-8 pr-2 text-sm"
+            />
+          </label>
+          {visibleCities && (
+            <div role="group" aria-label="Şehir önerileri" className="max-h-48 overflow-y-auto rounded-md border border-slate-200 bg-white p-1">
+              {visibleCities.map((city) => (
+                <button
+                  key={city}
+                  type="button"
+                  aria-pressed={selected.includes(city)}
+                  onClick={() => chooseSearchResult(city)}
+                  className="block w-full rounded px-2 py-1.5 text-left text-sm text-slate-700 hover:bg-amber-50 aria-pressed:bg-amber-50 aria-pressed:text-amber-900"
+                >
+                  {city}
+                </button>
+              ))}
+              {!visibleCities.length && <p role="status" className="px-2 py-1.5 text-sm text-slate-500">Şehir bulunamadı.</p>}
+            </div>
+          )}
         </div>
       </div>
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4 sm:p-5">

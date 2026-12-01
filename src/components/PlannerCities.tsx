@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, Compass, MapPin, Search, X } from 'lucide-react';
+import { Compass, Search, X } from 'lucide-react';
 import type { Place, TourDay } from '../types';
 import { cityKey } from '../utils/cityRoute';
 import { CityRouteDialog } from './CityRouteDialog';
@@ -8,11 +8,12 @@ interface PlannerCitiesProps {
   cities: string[];
   selected: string[];
   onChange: (cities: string[]) => void;
+  onContinue: () => void;
   days: TourDay[];
   catalogPlaces: Place[];
 }
 
-export function PlannerCities({ cities, selected, onChange, days, catalogPlaces }: PlannerCitiesProps) {
+export function PlannerCities({ cities, selected, onChange, onContinue, days, catalogPlaces }: PlannerCitiesProps) {
   const [query, setQuery] = useState('');
   const [routeOpen, setRouteOpen] = useState(false);
   const visibleCities = useMemo(() => {
@@ -21,70 +22,78 @@ export function PlannerCities({ cities, selected, onChange, days, catalogPlaces 
   }, [cities, query]);
 
   return (
-    <aside aria-label="Tur şehirleri">
-      <details className="group rounded-xl border border-slate-200 bg-white">
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-stone-50 [&::-webkit-details-marker]:hidden">
-          <MapPin className="size-4 text-amber-700" />
-          Şehir Seç
-          {selected.length > 0 && <span className="rounded-md bg-amber-50 px-1.5 text-xs text-amber-900">{selected.length}</span>}
-          <ChevronDown className="ml-auto size-4 text-slate-500 group-open:rotate-180" />
-        </summary>
-        <div className="space-y-3 border-t border-slate-200 px-4 py-3">
-          {selected.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {selected.map((city) => (
-                <button
-                  key={city}
-                  type="button"
-                  onClick={() => onChange(selected.filter((name) => name !== city))}
-                  aria-label={city + ' seçimini kaldır'}
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900 hover:bg-amber-100"
-                >
-                  {city}<X className="size-3" />
-                </button>
-              ))}
-              <button type="button" onClick={() => onChange([])} className="px-1 py-1 text-xs text-slate-600 hover:underline">
-                Seçimi Temizle
-              </button>
-            </div>
-          )}
-          <label className="relative block">
-            <Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
-            <input
-              type="search"
-              aria-label="Şehir ara"
-              placeholder="Şehir ara"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="w-full rounded-md border border-slate-200 bg-stone-50 py-2 pl-8 pr-2 text-xs"
-            />
-          </label>
-          <div className="grid max-h-40 grid-cols-1 gap-0.5 overflow-y-auto sm:grid-cols-3 2xl:grid-cols-1">
-            {visibleCities.map((city) => (
-              <label key={city} className="flex items-center gap-2 rounded px-2 py-1.5 text-xs text-slate-700 hover:bg-stone-50">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(city)}
-                  onChange={(event) => onChange(event.target.checked
-                    ? [...selected, city]
-                    : selected.filter((name) => name !== city))}
-                  className="accent-amber-700"
-                />
-                {city}
-              </label>
-            ))}
-            {!visibleCities.length && <p className="text-xs text-slate-500">Şehir bulunamadı.</p>}
-          </div>
-          <button
-            type="button"
-            onClick={() => setRouteOpen(true)}
-            aria-haspopup="dialog"
-            className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-          >
-            <Compass className="size-4" /> Şehir Sıralama
-          </button>
+    <section aria-label="Tur şehirleri" className="mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">
+        <div>
+          <h1 className="font-display text-xl font-bold text-slate-900">Şehir Seç</h1>
+          <p className="mt-1 text-sm text-slate-600">Turda ziyaret edeceğin şehirleri seç.</p>
         </div>
-      </details>
+        <button
+          type="button"
+          onClick={onContinue}
+          className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+        >
+          Planlayıcıya Geç
+        </button>
+      </header>
+      <div className="space-y-4 p-4 sm:p-5">
+        {selected.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {selected.map((city) => (
+              <button
+                key={city}
+                type="button"
+                onClick={() => onChange(selected.filter((name) => name !== city))}
+                aria-label={city + ' seçimini kaldır'}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900 hover:bg-amber-100"
+              >
+                {city}<X className="size-3" />
+              </button>
+            ))}
+            <button type="button" onClick={() => onChange([])} className="px-1 py-1 text-xs text-slate-600 hover:underline">
+              Seçimi Temizle
+            </button>
+          </div>
+        )}
+        <label className="relative block sm:max-w-xs">
+          <Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
+          <input
+            type="search"
+            aria-label="Şehir ara"
+            placeholder="Şehir ara"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="w-full rounded-md border border-slate-200 bg-stone-50 py-2 pl-8 pr-2 text-sm"
+          />
+        </label>
+        <div className="grid max-h-[48vh] grid-cols-2 gap-1 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+          {visibleCities.map((city) => (
+            <label key={city} className="flex items-center gap-2 rounded px-2 py-2 text-sm text-slate-700 hover:bg-stone-50">
+              <input
+                type="checkbox"
+                checked={selected.includes(city)}
+                onChange={(event) => onChange(event.target.checked
+                  ? [...selected, city]
+                  : selected.filter((name) => name !== city))}
+                className="accent-amber-700"
+              />
+              {city}
+            </label>
+          ))}
+          {!visibleCities.length && <p className="text-xs text-slate-500">Şehir bulunamadı.</p>}
+        </div>
+      </div>
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4 sm:p-5">
+        <p className="text-sm text-slate-600">{selected.length} şehir seçildi</p>
+        <button
+          type="button"
+          onClick={() => setRouteOpen(true)}
+          aria-haspopup="dialog"
+          className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+        >
+          <Compass className="size-4" /> Şehir Sıralama
+        </button>
+      </footer>
       <CityRouteDialog
         key={JSON.stringify(selected)}
         open={routeOpen}
@@ -93,6 +102,6 @@ export function PlannerCities({ cities, selected, onChange, days, catalogPlaces 
         catalogPlaces={catalogPlaces}
         onClose={() => setRouteOpen(false)}
       />
-    </aside>
+    </section>
   );
 }

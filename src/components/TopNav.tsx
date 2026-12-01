@@ -14,6 +14,7 @@ export function TopNav({
   onOpenCustomPlace,
 }: TopNavProps) {
   const navItems: Array<{ id: ActiveWorkspaceView; label: string }> = [
+    { id: 'city-selection', label: 'Şehir Seç' },
     { id: 'planner', label: 'Planlayıcı' },
     { id: 'turkey-atlas', label: '81 İl Kataloğu' },
     { id: 'report', label: 'Rapor & Çıktı' },
@@ -40,6 +41,7 @@ export function TopNav({
                 key={item.id}
                 type="button"
                 onClick={() => onChangeView(item.id)}
+                aria-current={isActive ? 'page' : undefined}
                 className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none ${
                   isActive
                     ? 'border-amber-600 text-slate-900 font-semibold'

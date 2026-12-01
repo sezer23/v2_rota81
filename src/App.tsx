@@ -38,7 +38,7 @@ import type { PersistedPlannerState } from './types/persistence';
 const STORAGE_KEY = 'rota81_planner_state_v1';
 const EXPORT_VERSION = 2;
 const VIEW_KEY = 'rota81_active_view_v1';
-const VALID_VIEWS = ['planner', 'turkey-atlas', 'report'];
+const VALID_VIEWS = ['city-selection', 'planner', 'turkey-atlas', 'report'];
 
 type PersistedState = PersistedPlannerState;
 
@@ -88,7 +88,7 @@ function loadInitialView(): ActiveWorkspaceView {
   } catch {
     // ignore
   }
-  return 'planner';
+  return 'city-selection';
 }
 
 function readSelectedCities(value: unknown): string[] {
@@ -1157,27 +1157,27 @@ export default function App() {
       )}
 
       {/* Main Content Container */}
-      <main className={activeView === 'planner'
-        ? 'max-w-[1440px] 2xl:max-w-[1760px] mx-auto w-full px-4 sm:px-6 py-5 flex-1'
-        : 'max-w-[1440px] mx-auto w-full px-4 sm:px-6 py-5 flex-1'}>
+      <main className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 py-5 flex-1">
+        {activeView === 'city-selection' && (
+          <PlannerCities
+            cities={allCities}
+            selected={state.selectedCities}
+            days={state.days}
+            catalogPlaces={catalogPlaces}
+            onContinue={() => setActiveView('planner')}
+            onChange={(selectedCities) => setState((prev) => ({
+              ...prev,
+              selectedCities,
+              activeRegion: 'Tümü',
+              activeCity: 'Tümü',
+              activeCategory: 'Tümü',
+            }))}
+          />
+        )}
+
         {activeView === 'planner' && (
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_16rem]">
-            <div className="row-start-1 lg:col-span-12 2xl:col-span-1 2xl:col-start-3">
-              <PlannerCities
-                cities={allCities}
-                selected={state.selectedCities}
-                days={state.days}
-                catalogPlaces={catalogPlaces}
-                onChange={(selectedCities) => setState((prev) => ({
-                  ...prev,
-                  selectedCities,
-                  activeRegion: 'Tümü',
-                  activeCity: 'Tümü',
-                  activeCategory: 'Tümü',
-                }))}
-              />
-            </div>
-            <div className="min-w-0 lg:col-span-5 2xl:col-span-1 2xl:col-start-1 2xl:row-start-1">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-5">
               <CatalogPanel
                 catalogPlaces={catalogPlaces}
                 cities={allCities}
@@ -1212,7 +1212,7 @@ export default function App() {
               />
             </div>
 
-            <div className="min-w-0 lg:col-span-7 2xl:col-span-1 2xl:col-start-2 2xl:row-start-1">
+            <div className="min-w-0 lg:col-span-7">
               <ItineraryBoard
                 tourTitle={state.tourTitle}
                 onChangeTourTitle={(val) => setState((prev) => ({ ...prev, tourTitle: val }))}

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { PROVINCES_81 } from '../data/turkeyCatalog';
 import { createProvinceLakeLayer } from '../utils/provinceLakes';
 
-const source = 'https://github.com/ali-han/Turkey-SVG-Map';
+// Map paths: Copyright (c) 2023 Ali Han, MIT License.
+// https://github.com/ali-han/Turkey-SVG-Map/blob/main/LICENSE
 const svgUrls = [
   'https://cdn.jsdelivr.net/gh/ali-han/Turkey-SVG-Map@main/src/turkey.svg',
   'https://raw.githubusercontent.com/ali-han/Turkey-SVG-Map/main/src/turkey.svg',
@@ -153,9 +154,8 @@ export function ProvinceMap({ selected, onToggle }: { selected: string[]; onTogg
           </div>
         )}
       </div>
-      <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-600 sm:px-5">
-        <span>Seçmek veya seçimi kaldırmak için ilin üzerine tıkla.</span>
-        <a href={source} target="_blank" rel="noreferrer" className="underline">Harita: Ali Han (MIT)</a>
+      <figcaption className="border-t border-slate-200 px-3 py-2 text-xs text-slate-600 sm:px-5">
+        Seçmek veya seçimi kaldırmak için ilin üzerine tıkla.
       </figcaption>
     </figure>
   );

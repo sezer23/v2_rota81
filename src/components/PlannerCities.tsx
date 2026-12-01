@@ -3,6 +3,7 @@ import { Compass, Search, X } from 'lucide-react';
 import type { Place, TourDay } from '../types';
 import { cityKey } from '../utils/cityRoute';
 import { CityRouteDialog } from './CityRouteDialog';
+import { ProvinceMap } from './ProvinceMap';
 
 interface PlannerCitiesProps {
   cities: string[];
@@ -21,8 +22,12 @@ export function PlannerCities({ cities, selected, onChange, onContinue, days, ca
     return cities.filter((city) => cityKey(city).includes(search)).sort((a, b) => a.localeCompare(b, 'tr'));
   }, [cities, query]);
 
+  function toggleCity(city: string) {
+    onChange(selected.includes(city) ? selected.filter((name) => name !== city) : [...selected, city]);
+  }
+
   return (
-    <section aria-label="Tur şehirleri" className="mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white">
+    <section aria-label="Tur şehirleri" className="mx-auto max-w-5xl rounded-xl border border-slate-200 bg-white">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">
         <div>
           <h1 className="font-display text-xl font-bold text-slate-900">Şehir Seç</h1>
@@ -43,7 +48,7 @@ export function PlannerCities({ cities, selected, onChange, onContinue, days, ca
               <button
                 key={city}
                 type="button"
-                onClick={() => onChange(selected.filter((name) => name !== city))}
+                onClick={() => toggleCity(city)}
                 aria-label={city + ' seçimini kaldır'}
                 className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900 hover:bg-amber-100"
               >
@@ -55,6 +60,7 @@ export function PlannerCities({ cities, selected, onChange, onContinue, days, ca
             </button>
           </div>
         )}
+        <ProvinceMap selected={selected} onToggle={toggleCity} />
         <label className="relative block sm:max-w-xs">
           <Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
           <input
@@ -72,9 +78,7 @@ export function PlannerCities({ cities, selected, onChange, onContinue, days, ca
               <input
                 type="checkbox"
                 checked={selected.includes(city)}
-                onChange={(event) => onChange(event.target.checked
-                  ? [...selected, city]
-                  : selected.filter((name) => name !== city))}
+                onChange={() => toggleCity(city)}
                 className="accent-amber-700"
               />
               {city}

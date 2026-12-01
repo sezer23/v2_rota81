@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PROVINCES_81 } from '../data/turkeyCatalog';
+import { createProvinceLakeLayer } from '../utils/provinceLakes';
 
 const source = 'https://github.com/ali-han/Turkey-SVG-Map';
 const svgUrls = [
@@ -54,14 +55,17 @@ async function loadMap(signal: AbortSignal): Promise<MapGeometry> {
 }
 
 let cachedGeometry: MapGeometry | null = null;
+let cachedLakes: Promise<string | null> | undefined;
 
 export function ProvinceMap({ selected, onToggle }: { selected: string[]; onToggle: (city: string) => void }) {
   const [geometry, setGeometry] = useState(cachedGeometry);
+  const [lakeLayer, setLakeLayer] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const activeCity = hovered || focused;
+  const [mapX, mapY, mapWidth, mapHeight] = geometry?.viewBox.split(' ') ?? [];
 
   useEffect(() => {
     if (cachedGeometry) {
@@ -79,6 +83,16 @@ export function ProvinceMap({ selected, onToggle }: { selected: string[]; onTogg
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    if (!geometry) return;
+    let cancelled = false;
+    cachedLakes ??= createProvinceLakeLayer(geometry).catch(() => null);
+    cachedLakes.then((layer) => {
+      if (!cancelled) setLakeLayer(layer);
+    });
+    return () => { cancelled = true; };
+  }, [geometry]);
+
   return (
     <figure className="rounded-lg border border-slate-200 bg-stone-50/70">
       <div className="relative flex min-h-32 items-center justify-center p-3 sm:p-5">
@@ -90,6 +104,9 @@ export function ProvinceMap({ selected, onToggle }: { selected: string[]; onTogg
               </div>
             )}
             <svg viewBox={geometry.viewBox} aria-label="Türkiye il haritası" className="w-full select-none">
+              {lakeLayer && (
+                <image href={lakeLayer} x={mapX} y={mapY} width={mapWidth} height={mapHeight} preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none" />
+              )}
               {PROVINCES_81.map(({ name, plate }) => {
                 const isSelected = selected.includes(name);
                 const isActive = activeCity === name;

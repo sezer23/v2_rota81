@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AiGeneratedStop, Place, TourDay, TransitInfo } from '../types';
 import { getCategoryLabel, isAccommodationPlace } from '../data/categories';
+import { CityRoutePanel } from './CityRoutePanel';
 import {
   calculateDayTimes,
   calculateItinerarySummary,
@@ -177,6 +178,8 @@ export function ItineraryBoard({
 }: ItineraryBoardProps) {
   const importInputRef = useRef<HTMLInputElement>(null);
   const mergeInputRef = useRef<HTMLInputElement>(null);
+  const cityRoutePanelId = useId();
+  const [cityRouteOpen, setCityRouteOpen] = useState(false);
 
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -825,6 +828,17 @@ export function ItineraryBoard({
 
                     <button
                       type="button"
+                      onClick={() => setCityRouteOpen((open) => !open)}
+                      aria-expanded={cityRouteOpen}
+                      aria-controls={cityRouteOpen ? cityRoutePanelId : undefined}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-slate-700 bg-white hover:bg-amber-50 hover:text-amber-900 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Şehir Sırasını Optimize Et</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => handleToggleManualForm(day.id)}
                       className="inline-flex items-center gap-1 px-3 py-1 font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-md transition-colors whitespace-nowrap shadow-sm"
                     >
@@ -833,6 +847,8 @@ export function ItineraryBoard({
                     </button>
                   </div>
                 </div>
+
+                {cityRouteOpen && <CityRoutePanel id={cityRoutePanelId} days={days} />}
 
                 {/* --- MANUEL EKLEME FORMU --- */}
                 {formState.isOpen && (

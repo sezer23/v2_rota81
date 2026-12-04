@@ -1,9 +1,20 @@
+import { HotelPhotoManager } from './HotelPhotoManager';
 import { useEffect, useState, type FormEvent } from 'react';
 import { PROVINCE_BY_NAME } from '../data/turkeyCatalog';
 import type { HotelListing } from '../types';
 import { supabase } from '../utils/supabase';
+import { HotelProfileEditor } from './HotelProfileEditor';
 
 type Application = {
+  category: string | null;
+  star_rating: number | null;
+  district: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  business_phone: string | null;
+  business_email: string | null;
+  website: string | null;
   user_id: string;
   hotel_id: string | null;
   hotel_name: string;
@@ -17,7 +28,33 @@ type Application = {
 };
 
 type HotelSummary = Pick<HotelListing, 'id' | 'name' | 'city' | 'address' | 'description' | 'published'>;
+type BusinessDetails = {
+  user_id: string;
+  legal_name: string;
+  tax_office: string;
+  tax_number: string;
+  billing_address: string;
+  contact_name: string;
+  contact_position: string;
+  contact_phone: string;
+  contact_email: string;
+};
+
+const categoryLabels: Record<string, string> = {
+  hotel: 'Otel',
+  boutique: 'Butik otel',
+  resort: 'Resort otel',
+  apart: 'Apart otel',
+  thermal: 'Termal otel',
+  cave: 'Ma\u011Fara otel',
+  pension: 'Pansiyon',
+  holiday_village: 'Tatil k\u00F6y\u00FC',
+  bungalow: 'Bungalov',
+  other: 'Di\u011Fer'
+};
+
 type Props = {
+  privateInfo?: BusinessDetails[];
   userId: string;
   userEmail: string;
   isStaff: boolean;
@@ -30,8 +67,9 @@ const statusLabels = { pending: 'İncelemede', approved: 'Onaylandı', rejected:
 const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const actionClass = 'rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50';
 
-export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview }: Props) {
+export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview, privateInfo = [] }: Props) {
   const [applications, setApplications] = useState<Application[]>([]);
+  const [profileEditing, setProfileEditing] = useState(false);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -47,7 +85,7 @@ export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview
 
     async function load() {
       const query = client!.from('rota81_hotel_partners')
-        .select('user_id, hotel_id, hotel_name, city, contact_name, contact_email, contact_phone, status, review_note, submitted_at')
+        .select('user_id, hotel_id, hotel_name, city, contact_name, contact_email, contact_phone, status, review_note, submitted_at, category, star_rating, district, address, latitude, longitude, business_phone, business_email, website')
         .order('submitted_at', { ascending: false });
       const { data, error } = await (isStaff ? query : query.eq('user_id', userId));
       if (cancelled) return;
@@ -68,6 +106,8 @@ export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview
   const application = applications[0];
   const linkedHotel = hotels.find((hotel) => hotel.id === application?.hotel_id);
   const linkedIds = new Set(applications.map((item) => item.hotel_id));
+
+  useEffect(() => { setProfileEditing(false); }, [userId, isStaff]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,7 +135,7 @@ export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview
 
   async function review(event: FormEvent<HTMLFormElement>, item: Application) {
     event.preventDefault();
-    if (!supabase || saving) return;
+    if (!supabase || saving || !isStaff) return;
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const decision = submitter instanceof HTMLButtonElement ? submitter.value : '';
     if (decision !== 'approve' && decision !== 'reject') return;
@@ -121,7 +161,7 @@ export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview
       }
       setLoading(true);
       setRevision((value) => value + 1);
-      if (decision === 'approve') onReview();
+      onReview();
     } finally {
       setSaving(false);
     }
@@ -138,7 +178,44 @@ export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview
         }} className={`${actionClass} border border-slate-200 text-slate-700`}>Yenile</button>
       </header>
 
-      {(loadError || actionError) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{loadError || actionError}</p>}
+      {!isStaff && !loading && !loadError &&
+        application?.user_id === userId &&
+        ['approved', 'pending'].includes(application.status) && (
+          profileEditing ? (
+            <HotelProfileEditor
+              key={userId}
+              userId={userId}
+              onClose={() => {
+                setProfileEditing(false);
+                setRevision(value => value + 1);
+                onReview();
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              className={`${actionClass} bg-slate-900 text-white`}
+              onClick={() => setProfileEditing(true)}
+            >
+              {'D\u00FCzenle'}
+            </button>
+          )
+        )}
+
+      {!isStaff &&
+        !loading &&
+        !loadError &&
+        application?.user_id === userId &&
+        application.status === 'approved' &&
+        application.hotel_id && (
+          <HotelPhotoManager
+            key={`${userId}:${application.hotel_id}`}
+            hotelId={application.hotel_id}
+            userId={userId}
+          />
+        )}
+
+{(loadError || actionError) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{loadError || actionError}</p>}
       {loading ? <p role="status" className="text-sm text-slate-600">Başvurular yükleniyor…</p> : !loadError && (
         isStaff ? (
           applications.length ? <div className="space-y-3">{applications.map((item) => (
@@ -152,7 +229,96 @@ export function HotelPartnerPanel({ userId, userEmail, isStaff, hotels, onReview
               </div>
               {item.review_note && <p className="whitespace-pre-wrap text-sm text-slate-700">{item.review_note}</p>}
               {item.status === 'approved' && <p className="text-sm text-slate-600">Bağlı katalog kaydı: {hotels.find((hotel) => hotel.id === item.hotel_id)?.name || item.hotel_name}</p>}
-              {item.status === 'pending' && (
+              <div className="text-sm text-slate-600">
+  {categoryLabels[item.category || ''] || 'Kategori belirtilmemi\u015F'}
+  {' \u00B7 '}
+  {item.star_rating == null
+    ? 'Y\u0131ld\u0131z belirtilmemi\u015F'
+    : '\u2605'.repeat(item.star_rating)}
+</div>
+
+<details className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+  <summary className="cursor-pointer text-sm font-semibold">
+    {'Ba\u015Fvuru Detaylar\u0131'}
+  </summary>
+
+  {(() => {
+    const business = privateInfo.find(
+      b => b.user_id === item.user_id
+    );
+
+    const groups = [
+      {
+        title: 'Tesis Bilgileri',
+        fields: [
+          ['Otel', item.hotel_name],
+          ['Kategori', categoryLabels[item.category || '']],
+          ['Y\u0131ld\u0131z', item.star_rating],
+          ['\u0130l', item.city],
+          ['\u0130l\u00E7e', item.district],
+          ['Tesis adresi', item.address],
+          ['Enlem', item.latitude],
+          ['Boylam', item.longitude]
+        ]
+      },
+      {
+        title: 'Kurumsal \u0130leti\u015Fim',
+        fields: [
+          ['Telefon', item.business_phone],
+          ['E-posta', item.business_email],
+          ['Web sitesi', item.website]
+        ]
+      },
+      {
+        title: 'Fatura Bilgileri',
+        fields: [
+          ['Ticari unvan', business?.legal_name],
+          ['Vergi dairesi', business?.tax_office],
+          ['Vergi numaras\u0131', business?.tax_number],
+          ['Fatura adresi', business?.billing_address]
+        ]
+      },
+      {
+        title: 'Sorumlu Ki\u015Fi',
+        fields: [
+          ['Ad soyad', business?.contact_name || item.contact_name],
+          ['G\u00F6revi', business?.contact_position],
+          ['Telefon', business?.contact_phone || item.contact_phone],
+          ['E-posta', business?.contact_email || item.contact_email]
+        ]
+      }
+    ];
+
+    return (
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        {groups.map(group => (
+          <div key={group.title}
+            className="rounded-lg border border-slate-200 bg-white p-4">
+            <h4 className="mb-3 font-semibold">{group.title}</h4>
+
+            {group.fields.map(([label, value]) => (
+              <div key={label}
+                className="border-b border-slate-100 py-2 last:border-0">
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="break-words text-sm font-medium">
+                  {value ?? '-'}
+                </p>
+              </div>
+            ))}
+          </div>
+        ))}
+
+        {!business && (
+          <p className="text-sm text-amber-700 lg:col-span-2">
+            {'Firma kayd\u0131 eksik veya bulunamad\u0131.'}
+          </p>
+        )}
+      </div>
+    );
+  })()}
+</details>
+
+{item.status === 'pending' && (
                 <form onSubmit={(event) => void review(event, item)} className="grid gap-3 sm:grid-cols-2">
                   <label className="text-sm text-slate-700">Bağlanacak katalog kaydı
                     <select name="hotel_id" className={fieldClass} defaultValue="">

@@ -1,3 +1,4 @@
+import { optimizeDayOrder } from '../utils/routeOptimizer';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -27,7 +28,7 @@ import { getCategoryLabel, isAccommodationPlace } from '../data/categories';
 import {
   calculateDayTimes,
   calculateItinerarySummary,
-  calculatePairDistance,
+
   formatHoursMins,
 } from '../utils/geoAndTime';
 
@@ -51,49 +52,6 @@ const DRAFT_KEY = 'rota81_manual_drafts_v1';
  * Durakları en yakın komşu mantığıyla sıralar (internet / AI gerektirmez, anında çalışır).
  * İlk ve son durak ile koordinatı olmayan duraklar (uçuş, not vb.) yerinde kalır.
  */
-function optimizeStopOrder(places: Place[]): string[] {
-  const n = places.length;
-  const hasXY = (p: Place) => Boolean(Number(p.lat) && Number(p.lng));
-  if (n < 3) return places.map((p) => p.id);
-
-  const result: Array<Place | null> = new Array(n).fill(null);
-  result[0] = places[0];
-  result[n - 1] = places[n - 1];
-
-  const movable: Place[] = [];
-  for (let i = 1; i < n - 1; i++) {
-    if (hasXY(places[i])) movable.push(places[i]);
-    else result[i] = places[i]; // koordinatsız durak yerinde kalır
-  }
-
-  const sorted: Place[] = [];
-  let current: Place | null = hasXY(places[0]) ? places[0] : null;
-  const pool = [...movable];
-  while (pool.length > 0) {
-    let nearest = 0;
-    if (current) {
-      let best = Infinity;
-      pool.forEach((p, idx) => {
-        const d = calculatePairDistance(current as Place, p).roadKm;
-        if (d < best) {
-          best = d;
-          nearest = idx;
-        }
-      });
-    }
-    current = pool[nearest];
-    sorted.push(current);
-    pool.splice(nearest, 1);
-  }
-
-  // Sıralanan duraklar, boş (koordinatlı) yerlere sırayla yerleştirilir
-  let k = 0;
-  for (let i = 1; i < n - 1; i++) {
-    if (result[i] === null) result[i] = sorted[k++];
-  }
-  return (result as Place[]).map((p) => p.id);
-}
-
 export interface SavedTemplate {
   id: string;
   name: string;
@@ -244,17 +202,18 @@ export function ItineraryBoard({
 
   function handleOptimizeDay(day: TourDay) {
     if (day.places.length < 3) {
-      onNotify('Sıralama için günde en az 3 durak olmalı (ilk ve son durak sabit kalır).');
+      onNotify('Optimizasyon için en az 3 durak gerekli.');
       return;
     }
-    const orderedIds = optimizeStopOrder(day.places);
-    if (orderedIds.join('|') === day.places.map((p) => p.id).join('|')) {
-      onNotify('Duraklar zaten en yakın komşu sırasında.');
+
+    const orderedIds = optimizeDayOrder(day);
+
+    if (orderedIds.every((id, index) => id === day.places[index].id)) {
+      onNotify('Mevcut kurallar altında daha kısa bir sıralama bulunamadı.');
       return;
     }
-    // İlk durağın elle girilmiş başlangıç saati korunur
-    onApplyOptimizedDay(day.id, orderedIds, [day.customTimes?.[0] || '']);
-    onNotify('Duraklar coğrafi yakınlığa göre sıralandı (ilk ve son durak sabit).');
+
+    onApplyOptimizedDay(day.id, orderedIds, []);
   }
 
   function handleGuideOrAiClick(place: Place) {

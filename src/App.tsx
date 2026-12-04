@@ -25,6 +25,7 @@ import {
 } from './utils/geoAndTime';
 import { fetchServerCatalog, saveCityCatalog } from './utils/catalogClient';
 import { TopNav } from './components/TopNav';
+import { AdminPanel } from './components/AdminPanel';
 import { CatalogPanel } from './components/CatalogPanel';
 import { PlannerCities } from './components/PlannerCities';
 import { HotelsView } from './components/HotelsView';
@@ -34,6 +35,8 @@ import { AiGuideModal } from './components/AiGuideModal';
 import { CustomPlaceModal } from './components/CustomPlaceModal';
 import { ReportPreviewView } from './components/ReportPreviewView';
 import { CloudAccess } from './components/CloudAccess';
+import { AccountSettings } from './components/AccountSettings';
+import { PasswordRecovery } from './components/PasswordRecovery';
 import { BusinessRegistration } from './components/BusinessRegistration';
 import { isCloudConfigured, loadPlannerState, savePlannerState, supabase } from './utils/supabase';
 import type { PersistedPlannerState } from './types/persistence';
@@ -188,6 +191,8 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveWorkspaceView>(loadInitialView);
   const [session, setSession] = useState<Session | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
 
   async function signOut() {
     if (!supabase || !session || signingOut) return;
@@ -208,6 +213,66 @@ export default function App() {
   const plannerStorageKey = accountId ? `${STORAGE_KEY}:${accountId}` : STORAGE_KEY;
   const [staffAccountId, setStaffAccountId] = useState<string | null>(null);
   const isStaff = !isCloudConfigured || Boolean(accountId && staffAccountId === accountId);
+
+  useEffect(() => {
+    setAdminPanelOpen(false);
+  }, [accountId, isStaff]);
+  const [businessCheck, setBusinessCheck] = useState<{
+    key: string;
+    status: 'loading' | 'required' | 'complete' | 'error';
+  } | null>(null);
+
+  const businessKey = `${accountId || ''}:${accountType}`;
+
+  useEffect(() => {
+    const client = supabase;
+
+    if (!client || !accountId ||
+        (accountType !== 'hotel' && accountType !== 'agency')) {
+      setBusinessCheck(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    setBusinessCheck({
+      key: businessKey,
+      status: 'loading'
+    });
+
+    async function checkBusiness() {
+      try {
+        const { data, error } = await client!
+          .from('rota81_business_private')
+          .select('user_id')
+          .eq('user_id', accountId)
+          .eq('business_type', accountType)
+          .maybeSingle();
+
+        if (cancelled) return;
+
+        setBusinessCheck({
+          key: businessKey,
+          status: error ? 'error' : data ? 'complete' : 'required'
+        });
+      } catch {
+        if (!cancelled) {
+          setBusinessCheck({
+            key: businessKey,
+            status: 'error'
+          });
+        }
+      }
+    }
+
+    void checkBusiness();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, accountType, businessKey]);
+
+
   const [authLoading, setAuthLoading] = useState(isCloudConfigured);
   const [loadedAccountId, setLoadedAccountId] = useState<string | null>(null);
   const cloudReady = !isCloudConfigured || Boolean(accountId && loadedAccountId === accountId);
@@ -219,6 +284,7 @@ export default function App() {
   const [cloudLoadError, setCloudLoadError] = useState('');
   const [cloudSaveStatus, setCloudSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [cloudLoadAttempt, setCloudLoadAttempt] = useState(0);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -234,6 +300,12 @@ export default function App() {
       setAuthLoading(false);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (_event === 'PASSWORD_RECOVERY' && nextSession) {
+        setPasswordRecovery(true);
+      }
+      if (_event === 'SIGNED_OUT') {
+        setPasswordRecovery(false);
+      }
       setSession(nextSession);
       setCloudLoadError('');
       if (!nextSession) setLoadedAccountId(null);
@@ -670,52 +742,65 @@ export default function App() {
   function handleApplyOptimizedDay(
     dayId: string,
     orderedIds: string[],
-    startTimes: string[]
+    _startTimes: string[]
   ) {
     setState((prev) => ({
       ...prev,
       days: prev.days.map((d) => {
         if (d.id !== dayId) return d;
-        if (d.places.length <= 2) return d;
 
-        const firstPlace = d.places[0];
-        const lastPlace = d.places.length > 2 ? d.places[d.places.length - 1] : null;
-        const middlePlaces = d.places.slice(1, lastPlace ? -1 : undefined);
+        const placeMap = new Map(
+          d.places.map((p) => [p.id, p])
+        );
 
-        const middleMap = new Map(middlePlaces.map((p) => [p.id, p]));
-        const nameMap = new Map(middlePlaces.map((p) => [p.name.trim().toLowerCase(), p]));
-
-        const reorderedMiddle: Place[] = [];
-
-        for (const target of orderedIds) {
-          let found = middleMap.get(target) || nameMap.get(target.trim().toLowerCase());
-          if (found && found.id !== firstPlace.id && (!lastPlace || found.id !== lastPlace.id)) {
-            if (!reorderedMiddle.includes(found)) {
-              reorderedMiddle.push(found);
-              middleMap.delete(found.id);
-            }
-          }
+        if (
+          orderedIds.length !== d.places.length ||
+          new Set(orderedIds).size !== d.places.length ||
+          placeMap.size !== d.places.length ||
+          orderedIds.some(id => !placeMap.has(id))
+        ) {
+          return d;
         }
 
-        for (const leftover of middleMap.values()) {
-          reorderedMiddle.push(leftover);
-        }
+        const finalPlaces = orderedIds.map(
+          id => placeMap.get(id)!
+        );
 
-        const finalPlaces: Place[] = [
-          firstPlace,
-          ...reorderedMiddle,
-          ...(lastPlace ? [lastPlace] : []),
-        ];
+        const oldIndexes = new Map(
+          d.places.map((p, index) => [p.id, index])
+        );
 
         const customTimes: Record<number, string> = {};
-        if (startTimes[0] && /^\d{2}:\d{2}$/.test(startTimes[0])) {
-          customTimes[0] = startTimes[0];
+
+        finalPlaces.forEach((place, index) => {
+          const oldIndex = oldIndexes.get(place.id)!;
+          const oldTime = d.customTimes?.[oldIndex];
+
+          if (oldTime) {
+            customTimes[index] = oldTime;
+          }
+        });
+
+        const transits = recalculateAllDayTransits(
+          finalPlaces
+        );
+
+        for (let i = 0; i < finalPlaces.length - 1; i++) {
+          const oldFrom = oldIndexes.get(finalPlaces[i].id)!;
+          const oldTo = oldIndexes.get(finalPlaces[i + 1].id)!;
+
+          if (
+            oldTo === oldFrom + 1 &&
+            d.transits?.[oldFrom]
+          ) {
+            transits[i] = { ...d.transits[oldFrom] };
+          }
         }
 
         return {
           ...d,
           places: finalPlaces,
-          transits: recalculateAllDayTransits(finalPlaces),
+          transits,
           customTimes,
         };
       }),
@@ -1133,61 +1218,6 @@ export default function App() {
   if (isCloudConfigured && authLoading) {
     return <main className="min-h-screen flex items-center justify-center bg-stone-50 text-sm text-slate-600">Bulut hesabınız kontrol ediliyor…</main>;
   }
-  const [businessCheck, setBusinessCheck] = useState<{
-    key: string;
-    status: 'loading' | 'required' | 'complete' | 'error';
-  } | null>(null);
-
-  const businessKey = `${accountId || ''}:${accountType}`;
-
-  useEffect(() => {
-    const client = supabase;
-
-    if (!client || !accountId ||
-        (accountType !== 'hotel' && accountType !== 'agency')) {
-      setBusinessCheck(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    setBusinessCheck({
-      key: businessKey,
-      status: 'loading'
-    });
-
-    async function checkBusiness() {
-      try {
-        const { data, error } = await client!
-          .from('rota81_business_private')
-          .select('user_id')
-          .eq('user_id', accountId)
-          .eq('business_type', accountType)
-          .maybeSingle();
-
-        if (cancelled) return;
-
-        setBusinessCheck({
-          key: businessKey,
-          status: error ? 'error' : data ? 'complete' : 'required'
-        });
-      } catch {
-        if (!cancelled) {
-          setBusinessCheck({
-            key: businessKey,
-            status: 'error'
-          });
-        }
-      }
-    }
-
-    void checkBusiness();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [accountId, accountType, businessKey]);
-
   if (
     isCloudConfigured &&
     session &&
@@ -1246,6 +1276,10 @@ export default function App() {
     }
   }
 
+  if (isCloudConfigured && passwordRecovery && session) {
+    return <PasswordRecovery />;
+  }
+
   if (isCloudConfigured && !session) return <CloudAccess />;
   if (isCloudConfigured && session && !cloudReady) {
     return (
@@ -1271,11 +1305,42 @@ export default function App() {
         showAgency={Boolean(accountId)}
         accountType={accountType}
         email={session?.user.email}
+        onOpenAccountSettings={() => {
+          setAdminPanelOpen(false);
+          setAccountSettingsOpen(true);
+        }}
+        isStaff={Boolean(isCloudConfigured && session && isStaff)}
+        onOpenAdminPanel={() => {
+          setAccountSettingsOpen(false);
+          setAdminPanelOpen(true);
+        }}
         onSignOut={() => void signOut()}
         signingOut={signingOut}
         onChangeView={setActiveView}
         onOpenCustomPlace={() => setCustomModalOpen(true)}
       />
+
+      {adminPanelOpen && isCloudConfigured && session && isStaff && (
+        <AdminPanel
+          key={session.user.id}
+          onClose={() => setAdminPanelOpen(false)}
+        />
+      )}
+
+      {accountSettingsOpen && session && (
+        <AccountSettings
+          key={session.user.id}
+          user={session.user}
+          isStaff={isStaff}
+          accountType={accountType}
+          onClose={() => setAccountSettingsOpen(false)}
+          onSignOut={() => {
+            setAccountSettingsOpen(false);
+            void signOut();
+          }}
+          signingOut={signingOut}
+        />
+      )}
 
       {/* Non-blocking Toast Banner */}
       {toastMessage && (

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { KeyRound, LoaderCircle, LogIn } from 'lucide-react';
+import { KeyRound, LoaderCircle, LogIn, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 
 export function CloudAccess() {
@@ -9,8 +9,36 @@ export function CloudAccess() {
   const [phone, setPhone] = useState('');
   const [accountType, setAccountType] = useState<'traveler' | 'hotel' | 'agency' | 'transport'>('traveler');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+
+  async function resetPassword() {
+    if (!supabase || busy) return;
+
+    if (!email.trim()) {
+      setMessage('E-posta adresinizi girin.');
+      return;
+    }
+
+    setBusy(true);
+    setMessage('');
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo: window.location.origin }
+      );
+
+      if (error) throw error;
+
+      setMessage('Hesabiniz varsa parola sifirlama baglantisi e-postaniza gonderilecektir.');
+    } catch {
+      setMessage('Islem tamamlanamadi. Lutfen daha sonra tekrar deneyin.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -49,7 +77,7 @@ export function CloudAccess() {
         <p className="mt-2 text-sm leading-6 text-slate-600">
           Tur taslağınızı oluşturmak, otel müsaitliği istemek ve taleplerinizi takip etmek için giriş yapın.
         </p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        <form autoComplete="off" onSubmit={submit} className="mt-6 space-y-4">
           {mode === 'signup' && <>
             <label className="block text-sm font-medium">Hesap türü
               <select value={accountType} onChange={(event) => setAccountType(event.target.value as typeof accountType)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal">
@@ -65,7 +93,7 @@ export function CloudAccess() {
           <label className="block text-sm font-medium">
             E-posta
             <input
-              autoComplete="email"
+              autoComplete="off" name="rota81-account-email"
               type="email"
               required
               value={email}
@@ -75,17 +103,37 @@ export function CloudAccess() {
           </label>
           <label className="block text-sm font-medium">
             Parola
+            <div className="relative">
             <input
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              type="password"
+              autoComplete="new-password" name="rota81-account-password"
+              type={showPassword ? 'text' : 'password'}
               required
               minLength={8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 pr-12"
             />
+              <button
+                type="button"
+                onClick={() => setShowPassword(v => !v)}
+                aria-label={showPassword ? 'Parolayi gizle' : 'Parolayi goster'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
             {mode === 'signup' && <span className="mt-1 block text-xs font-normal text-slate-500">En az 8 karakter</span>}
           </label>
+          {mode === 'login' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={resetPassword}
+              className="block ml-auto text-sm font-medium text-amber-800 hover:underline disabled:opacity-60"
+            >
+              {'\u015Eifremi unuttum'}
+            </button>
+          )}
           {message && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
           <button
             disabled={busy}
@@ -97,7 +145,7 @@ export function CloudAccess() {
         </form>
         <button
           type="button"
-          onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setMessage(''); }}
+          onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setMessage(''); setEmail(''); setPassword(''); }}
           className="mt-4 w-full text-sm font-medium text-amber-800 hover:underline"
         >
           {mode === 'login' ? 'İlk kez mi kullanıyorsunuz? Hesap oluşturun' : 'Zaten hesabınız var mı? Giriş yapın'}

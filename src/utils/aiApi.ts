@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 export const GEMINI_API_KEY_STORAGE = 'rota81_gemini_api_key';
 
 export function getStoredApiKey(): string {
@@ -32,11 +34,27 @@ export function maskApiKey(key: string): string {
   return `${clean.slice(0, 6)}••••••••${clean.slice(-4)}`;
 }
 
-export function getAiHeaders(extra?: Record<string, string>): Record<string, string> {
+async function getAiAccessToken(): Promise<string> {
+  if (!supabase) {
+    throw new Error('Supabase bağlantısı yapılandırılmamış.');
+  }
+
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error || !data.session?.access_token) {
+    throw new Error('Bu işlem için oturum açmanız gerekiyor.');
+  }
+
+  return data.session.access_token;
+}
+
+export async function getAiHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(extra || {}),
   };
+  headers['Authorization'] = 'Bearer ' + await getAiAccessToken();
+
   const key = getStoredApiKey();
   if (key) {
     headers['x-gemini-api-key'] = key;
@@ -57,6 +75,8 @@ export async function testGeminiApiKey(candidateKey?: string): Promise<{
   if (key) {
     headers['x-gemini-api-key'] = key;
   }
+
+  headers['Authorization'] = 'Bearer ' + await getAiAccessToken();
 
   const res = await fetch('/api/ai/test-key', {
     method: 'POST',

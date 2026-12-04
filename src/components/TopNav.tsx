@@ -9,6 +9,9 @@ interface TopNavProps {
   showAgency: boolean;
   email?: string;
   onSignOut: () => void;
+  onOpenAccountSettings: () => void;
+  isStaff: boolean;
+  onOpenAdminPanel: () => void;
   signingOut: boolean;
   accountType: 'traveler' | 'hotel' | 'agency' | 'transport';
 }
@@ -18,7 +21,7 @@ export function TopNav({
   onChangeView,
   onOpenCustomPlace,
   showAgency,
-  email, onSignOut, signingOut,
+  email, onSignOut, signingOut, onOpenAccountSettings, isStaff, onOpenAdminPanel,
   accountType,
 }: TopNavProps) {
   const navItems: Array<{ id: ActiveWorkspaceView; label: string }> = accountType === 'hotel'
@@ -70,7 +73,23 @@ export function TopNav({
           </summary>
           <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
             <p className="break-all px-2 pb-3 text-sm text-slate-600">{email}</p>
-            <button type="button" disabled={signingOut} onClick={onSignOut} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium hover:bg-stone-50">
+            <button
+              type="button"
+              onClick={onOpenAccountSettings}
+              className="mb-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium hover:bg-stone-50"
+            >
+              {'Hesap ayarlar\u0131'}
+            </button>
+            {isStaff && (
+              <button
+                type="button"
+                onClick={onOpenAdminPanel}
+                className="mb-2 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm font-semibold text-amber-900"
+              >
+                {'Y\u00F6netici Paneli'}
+              </button>
+            )}
+<button type="button" disabled={signingOut} onClick={onSignOut} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium hover:bg-stone-50">
               {signingOut ? 'Çıkış yapılıyor…' : 'Çıkış yap'}
             </button>
           </div>

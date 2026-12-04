@@ -8,3 +8,14 @@ coverage/
 !.env.example
 
 .vercel
+
+# Local backup files
+*.backup
+*-backup
+*.bak
+
+# Supabase temporary files
+supabase/.temp/
+
+# Temporary storage test
+/test-hotel-photo-storage.ts

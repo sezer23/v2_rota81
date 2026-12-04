@@ -1,6 +1,29 @@
-﻿import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Building2, MapPin, LoaderCircle } from 'lucide-react';
 import { supabase } from '../utils/supabase';
+import { HotelPlaceSearch } from './HotelPlaceSearch';
+
+const hotelCategories = [
+  ['', 'Belirtilmemi\u015F'],
+  ['hotel', 'Otel'],
+  ['boutique', 'Butik otel'],
+  ['resort', 'Resort otel'],
+  ['apart', 'Apart otel'],
+  ['thermal', 'Termal otel'],
+  ['cave', 'Ma\u011Fara otel'],
+  ['pension', 'Pansiyon'],
+  ['holiday_village', 'Tatil k\u00F6y\u00FC'],
+  ['bungalow', 'Bungalov'],
+  ['other', 'Di\u011Fer']
+] as const;
+
+const starOptions = [
+  ['', 'Belirtilmemi\u015F'],
+  ...[1, 2, 3, 4, 5].map(n => [
+    String(n), n + ' y\u0131ld\u0131z'
+  ])
+];
+
 
 type Props = {
   accountType: 'hotel' | 'agency';
@@ -119,10 +142,84 @@ export function BusinessRegistration({
               {isHotel ? 'Tesis bilgileri' : 'Acente bilgileri'}
             </h2>
 
+            {isHotel && (
+              <div className="space-y-3">
+
+                <HotelPlaceSearch
+                  disabled={busy}
+                  onMatch={placeId => {
+                    update('google_place_id', placeId);
+                  }}
+                />
+
+                {data.google_place_id ? (
+                  <div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-4">
+
+                    <p className="text-sm font-semibold text-green-800">
+                      {'Google tesisiyle e\u015Fle\u015Ftirildi.'}
+                    </p>
+
+                    <p className="break-all text-xs text-slate-600">
+                      {data.google_place_id}
+                    </p>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => update('google_place_id', '')}
+                      className="rounded-lg border bg-white px-3 py-2 text-sm text-red-700"
+                    >
+                      {'E\u015Fle\u015Ftirmeyi Kald\u0131r'}
+                    </button>
+
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">
+                    {'Google kayd\u0131n\u0131z yoksa manuel olarak devam edebilirsiniz.'}
+                  </p>
+                )}
+
+                <p className="text-xs text-slate-500">
+                  {'Google e\u015Fle\u015Ftirmesi tesis sahipli\u011Fini do\u011Frulamaz. Ba\u015Fvurunuz y\u00F6netici onay\u0131na tabidir.'}
+                </p>
+
+              </div>
+            )}
+
             {renderField({
               key: 'business_name',
               label: isHotel ? 'Tesis adi' : 'Acente adi'
             })}
+
+            {isHotel && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-medium">
+                  Tesis kategorisi
+                  <select
+                    value={data.category || ''}
+                    onChange={e => update('category', e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5"
+                  >
+                    {hotelCategories.map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="text-sm font-medium">
+                  {'Y\u0131ld\u0131z say\u0131s\u0131'}
+                  <select
+                    value={data.star_rating || ''}
+                    onChange={e => update('star_rating', e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5"
+                  >
+                    {starOptions.map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
 
             {!isHotel && renderField({
               key: 'tursab_number',

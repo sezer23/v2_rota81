@@ -1,10 +1,10 @@
-import { protectApi } from "./apiSecurity";
+import { protectApi } from "./apiSecurity.js";
 import express from "express";
 import type { Request, Response } from "express";
 import { GoogleGenAI } from "@google/genai";
-import { registerHotelPhotoRoutes } from "./hotelPhotos";
-import { searchGooglePlaces, getGooglePlaceDetails } from "./googlePlaces";
-import { INITIAL_TURKEY_CATALOG, PROVINCE_BY_NAME } from "../src/data/turkeyCatalog";
+import { registerHotelPhotoRoutes } from "./hotelPhotos.js";
+import { searchGooglePlaces, getGooglePlaceDetails } from "./googlePlaces.js";
+import { INITIAL_TURKEY_CATALOG, PROVINCE_BY_NAME } from "../src/data/turkeyCatalog.js";
 
 const ALLOWED_TAGS = [
   "#antik-kent",

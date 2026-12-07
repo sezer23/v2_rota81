@@ -1,12 +1,12 @@
-import { Place, ProvinceMeta, RegionName } from '../types';
-import { expandProvinceEntries, RawProvinceEntry } from './regions/shared';
-import { MARMARA_PROVINCES } from './regions/marmara';
-import { EGE_PROVINCES } from './regions/ege';
-import { AKDENIZ_PROVINCES } from './regions/akdeniz';
-import { IC_ANADOLU_PROVINCES } from './regions/icAnadolu';
-import { KARADENIZ_PROVINCES } from './regions/karadeniz';
-import { DOGU_ANADOLU_PROVINCES } from './regions/doguAnadolu';
-import { GUNEYDOGU_ANADOLU_PROVINCES } from './regions/guneydoguAnadolu';
+import { Place, ProvinceMeta, RegionName } from '../types.js';
+import { expandProvinceEntries, RawProvinceEntry } from './regions/shared.js';
+import { MARMARA_PROVINCES } from './regions/marmara.js';
+import { EGE_PROVINCES } from './regions/ege.js';
+import { AKDENIZ_PROVINCES } from './regions/akdeniz.js';
+import { IC_ANADOLU_PROVINCES } from './regions/icAnadolu.js';
+import { KARADENIZ_PROVINCES } from './regions/karadeniz.js';
+import { DOGU_ANADOLU_PROVINCES } from './regions/doguAnadolu.js';
+import { GUNEYDOGU_ANADOLU_PROVINCES } from './regions/guneydoguAnadolu.js';
 
 const ALL_RAW_ENTRIES: RawProvinceEntry[] = [
   ...MARMARA_PROVINCES,

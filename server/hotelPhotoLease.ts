@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
-import { getSupabaseAdmin } from './supabaseAdmin';
-import { HotelPhotoError } from './hotelPhotoAuth';
+import { getSupabaseAdmin } from './supabaseAdmin.js';
+import { HotelPhotoError } from './hotelPhotoAuth.js';
 
 const RENEW_INTERVAL_MS = 30_000;
 

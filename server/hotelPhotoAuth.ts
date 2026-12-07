@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createSupabaseUserClient } from './supabaseAdmin';
+import { createSupabaseUserClient } from './supabaseAdmin.js';
 
 export class HotelPhotoError extends Error {
     constructor(

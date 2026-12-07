@@ -1,12 +1,12 @@
-import { HotelPhotoPerformance } from './hotelPhotoPerformance';
+import { HotelPhotoPerformance } from './hotelPhotoPerformance.js';
 import express from 'express';
-import { HotelPhotoLease } from './hotelPhotoLease';
+import { HotelPhotoLease } from './hotelPhotoLease.js';
 
 import {
     calculatePhotoHash,
     storeHotelPhotoSafely,
     verifyStoredHotelPhoto
-} from './hotelPhotoStorage';
+} from './hotelPhotoStorage.js';
 
 import type {
     Request,
@@ -15,22 +15,22 @@ import type {
     Express
 } from 'express';
 
-import { getSupabaseAdmin } from './supabaseAdmin';
+import { getSupabaseAdmin } from './supabaseAdmin.js';
 
 import {
     authenticateHotelPhotoUser,
     authorizeHotelPhotoAccess,
     HotelPhotoError,
     isValidUuid
-} from './hotelPhotoAuth';
+} from './hotelPhotoAuth.js';
 
 import type {
     HotelPhotoActor
-} from './hotelPhotoAuth';
+} from './hotelPhotoAuth.js';
 
 import {
     processHotelImage
-} from './imageProcessing';
+} from './imageProcessing.js';
 
 const BUCKET = 'hotel-photos';
 

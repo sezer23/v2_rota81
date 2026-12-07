@@ -15,8 +15,8 @@ function storageTiming(
 }
 
 import { createHash } from 'node:crypto';
-import { getSupabaseAdmin } from './supabaseAdmin';
-import { HotelPhotoError } from './hotelPhotoAuth';
+import { getSupabaseAdmin } from './supabaseAdmin.js';
+import { HotelPhotoError } from './hotelPhotoAuth.js';
 
 const BUCKET = 'hotel-photos';
 const MAX_FILE_SIZE = 300 * 1024;

@@ -2,7 +2,7 @@ import type { RequestHandler } from "express";
 import {
     createSupabaseUserClient,
     getSupabaseAdmin
-} from "./supabaseAdmin";
+} from "./supabaseAdmin.js";
 
 export type ApiScope =
     | "google_places"

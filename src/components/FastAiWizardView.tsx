@@ -100,7 +100,7 @@ export function FastAiWizardView({
 
       const res = await fetch('/api/ai/generate-itinerary', {
         method: 'POST',
-        headers: getAiHeaders(),
+        headers: await getAiHeaders(),
         body: JSON.stringify({
           cities: selectedCities,
           dayCount,
@@ -150,7 +150,7 @@ export function FastAiWizardView({
     try {
       const response = await fetch('/api/ai/assistant-stream', {
         method: 'POST',
-        headers: getAiHeaders(),
+        headers: await getAiHeaders(),
         body: JSON.stringify({ message: msg, itineraryContext }),
       });
 

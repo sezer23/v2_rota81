@@ -171,7 +171,7 @@ export function CustomPlaceModal({
     try {
       const res = await fetch('/api/ai/place-guide', {
         method: 'POST',
-        headers: getAiHeaders(),
+        headers: await getAiHeaders(),
         body: JSON.stringify({ placeName: name.trim(), city, mode: 'fast' }),
       });
       const data = await res.json();

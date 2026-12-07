@@ -39,7 +39,28 @@ export interface ProvinceMeta {
   summary: string;
 }
 
+export type AccommodationAction =
+  | 'departure'
+  | 'arrival';
+
+export type AccommodationSource =
+  | 'registered'
+  | 'manual'
+  | 'undecided';
+
+export interface AccommodationInfo {
+  stayId: string;
+  source: AccommodationSource;
+  action: AccommodationAction;
+  hotelId?: string;
+  hotelName: string;
+  city: string;
+  address?: string;
+  note?: string;
+}
+
 export interface Place {
+  accommodation?: AccommodationInfo;
   id: string;
   city: string;
   region?: RegionName;

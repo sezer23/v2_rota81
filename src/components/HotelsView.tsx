@@ -3,6 +3,7 @@ import { Building2, CalendarCheck, Camera, Check, CircleHelp, ImagePlus, Loader2
 import type { HotelAvailabilityRequest, HotelListing, HotelRequestStatus, HotelRoomRate, TourDay } from '../types';
 import { supabase } from '../utils/supabase';
 import { HotelPartnerPanel } from './HotelPartnerPanel';
+import { HotelGallery } from './HotelGallery';
 import { PROVINCE_BY_NAME } from '../data/turkeyCatalog';
 import { sanitizeCityName } from '../utils/geoAndTime';
 
@@ -16,8 +17,33 @@ const statusLabels: Record<HotelRequestStatus, string> = {
   unavailable: 'Müsait değil',
 };
 
+type ClassifiedHotel = HotelListing & {
+  category?: string | null;
+  starRating?: number | null;
+};
+
+const hotelCategories = [
+  ['hotel', 'Otel'],
+  ['boutique', 'Butik otel'],
+  ['resort', 'Resort otel'],
+  ['apart', 'Apart otel'],
+  ['thermal', 'Termal otel'],
+  ['cave', 'Ma\u011Fara otel'],
+  ['pension', 'Pansiyon'],
+  ['holiday_village', 'Tatil k\u00F6y\u00FC'],
+  ['bungalow', 'Bungalov'],
+  ['other', 'Di\u011Fer']
+] as const;
+
+function categoryLabel(category?: string | null) {
+  return hotelCategories.find(item => item[0] === category)?.[1]
+    || 'Belirtilmemi\u015F';
+}
+
 type HotelRow = {
-  id: string; name: string; city: string; lat: number | null; lng: number | null; address: string; phone: string; website: string;
+  category: string | null;
+  star_rating: number | null;
+  id: string; name: string; city: string; latitude: number | null; longitude: number | null; address: string; phone: string; website: string;
   description: string; image_path: string; published: boolean; updated_at: string;
 };
 type RateRow = Omit<HotelRoomRate, 'roomType' | 'validFrom' | 'validTo' | 'releaseDate' | 'pricingUnit'> & {
@@ -76,11 +102,13 @@ function readLocal<T>(key: string): T[] {
 }
 
 export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, tourTitle, days }: HotelsViewProps) {
-  const [hotels, setHotels] = useState<HotelListing[]>([]);
+  const [hotels, setHotels] = useState<ClassifiedHotel[]>([]);
   const [requests, setRequests] = useState<HotelAvailabilityRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [starFilter, setStarFilter] = useState('all');
   const [placeSearchQuery, setPlaceSearchQuery] = useState('');
   const [placeSuggestions, setPlaceSuggestions] = useState<NominatimHotelResult[]>([]);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
@@ -145,7 +173,7 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
         const requestRows = (requestData || []) as unknown as RequestRow[];
         if (cancelled) return;
         setHotels(rows.map((row) => ({
-          id: row.id, name: row.name, city: row.city, lat: row.lat, lng: row.lng, address: row.address, phone: row.phone,
+          id: row.id, category: row.category, starRating: row.star_rating, name: row.name, city: row.city, lat: row.latitude, lng: row.longitude, address: row.address, phone: row.phone,
           website: row.website, description: row.description, imagePath: row.image_path,
           published: row.published,
           updatedAt: row.updated_at,
@@ -175,8 +203,18 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
 
   const filteredHotels = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('tr-TR');
-    return hotels.filter((hotel) => (isStaff || hotel.published) && (!normalized || `${hotel.name} ${hotel.city}`.toLocaleLowerCase('tr-TR').includes(normalized)));
-  }, [hotels, query, isStaff]);
+    return hotels.filter(hotel =>
+      (isStaff || hotel.published) &&
+      (categoryFilter === 'all' ||
+        (hotel.category ?? '') === categoryFilter) &&
+      (starFilter === 'all' ||
+        String(hotel.starRating ?? '') === starFilter) &&
+      (!normalized ||
+        `${hotel.name} ${hotel.city}`
+          .toLocaleLowerCase('tr-TR')
+          .includes(normalized))
+    );
+  }, [hotels, query, isStaff, categoryFilter, starFilter]);
 
   function openEditor(hotel?: HotelListing) {
     setEditing(hotel ?? null);
@@ -221,7 +259,7 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
       if (supabase) {
         const hotelId = hotel.id || crypto.randomUUID();
         const { error: hotelError } = await supabase.from('rota81_hotels').upsert({
-          id: hotelId, name: hotel.name, city: hotel.city, lat: hotel.lat, lng: hotel.lng, address: hotel.address, phone: hotel.phone,
+          id: hotelId, name: hotel.name, city: hotel.city, latitude: hotel.lat, longitude: hotel.lng, address: hotel.address, phone: hotel.phone,
           website: hotel.website, description: hotel.description, image_path: hotel.imagePath,
           published: hotel.published, updated_at: hotel.updatedAt,
         });
@@ -331,14 +369,82 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
       {activeTab === 'partners' ? null : loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Otel bilgileri yükleniyor…</p> : activeTab === 'hotels' ? (
         <>
           <label className="relative block max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Otel veya şehir ara" className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm" /></label>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-sm font-medium">
+              Tesis kategorisi
+              <select
+                value={categoryFilter}
+                onChange={e => setCategoryFilter(e.target.value)}
+                className="mt-1 block rounded-lg border border-slate-200 bg-white p-2.5"
+              >
+                <option value="all">{'T\u00FCm kategoriler'}</option>
+                <option value="">{'Belirtilmemi\u015F'}</option>
+                {hotelCategories.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-sm font-medium">
+              {'Y\u0131ld\u0131z say\u0131s\u0131'}
+              <select
+                value={starFilter}
+                onChange={e => setStarFilter(e.target.value)}
+                className="mt-1 block rounded-lg border border-slate-200 bg-white p-2.5"
+              >
+                <option value="all">{'T\u00FCm y\u0131ld\u0131zlar'}</option>
+                <option value="">{'Belirtilmemi\u015F'}</option>
+                {[1, 2, 3, 4, 5].map(n => (
+                  <option key={n} value={String(n)}>
+                    {n + ' y\u0131ld\u0131z'}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setCategoryFilter('all');
+                setStarFilter('all');
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+            >
+              Filtreleri temizle
+            </button>
+
+            <p className="ml-auto py-2 text-sm text-slate-500">
+              {filteredHotels.length} otel
+            </p>
+          </div>
+
           {filteredHotels.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{filteredHotels.map((hotel) => (
             <article key={hotel.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="relative aspect-[16/9] bg-stone-100">
-                <div className="absolute inset-0 flex items-center justify-center text-slate-400"><ImagePlus className="size-8" /></div>
-                {hotel.imagePath && <img src={hotel.imagePath} alt={`${hotel.name} otel fotoğrafı`} loading="lazy" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
-              </div>
+              <HotelGallery
+                key={hotel.id}
+                hotelId={hotel.id}
+                hotelName={hotel.name}
+                published={hotel.published}
+                legacyImage={hotel.imagePath}
+              />
               <div className="space-y-3 p-4">
                 <div><p className="text-xs font-medium text-amber-800">{hotel.city}</p><h2 className="mt-1 font-display text-lg font-bold">{hotel.name}</h2></div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">
+                    {categoryLabel(hotel.category)}
+                  </span>
+
+                  {hotel.starRating != null && (
+                    <span
+                      className="text-sm text-amber-600"
+                      aria-label={hotel.starRating + ' y\u0131ld\u0131z'}
+                    >
+                      {'\u2605'.repeat(hotel.starRating)}
+                    </span>
+                  )}
+                </div>
+
                 {hotel.description && <p className="text-sm leading-5 text-slate-600">{hotel.description}</p>}
                 {hotel.address && <p className="text-xs text-slate-500"><MapPin className="mr-1 inline size-3.5" />{hotel.address}</p>}
                 {hotel.lat != null && hotel.lng != null && <a className="block text-xs font-medium text-amber-800 hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${hotel.lat},${hotel.lng}`} target="_blank" rel="noreferrer">Haritada görüntüle</a>}
@@ -357,7 +463,7 @@ export function HotelsView({ userId, userEmail, userName, userPhone, isStaff, to
                 </form>}
               </div>
             </article>
-          ))}</div> : <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"><Building2 className="mx-auto size-8 text-slate-400" /><h2 className="mt-3 font-semibold">Henüz yayımlanmış otel yok</h2><p className="mt-1 text-sm text-slate-500">Personel girişinden otel kaydı ekleyip yayımlayın.</p></div>}
+          ))}</div> : <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"><Building2 className="mx-auto size-8 text-slate-400" /><h2 className="mt-3 font-semibold">Aramanıza uygun otel bulunamadı</h2><p className="mt-1 text-sm text-slate-500">Arama kriterlerinizi veya filtrelerinizi değiştirebilirsiniz.</p></div>}
         </>
       ) : (
         <div className="space-y-3">{requests.length ? requests.map((request) => <RequestCard key={request.id} request={request} isStaff={isStaff} onSave={(status, note) => void updateRequest(request, status, note)} />) : <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">Henüz müsaitlik talebi yok.</div>}</div>
